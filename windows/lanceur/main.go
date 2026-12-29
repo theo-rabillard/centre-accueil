@@ -60,6 +60,12 @@ func chemin(p ...string) string { return filepath.Join(append([]string{racine}, 
 func ouvrir(url string) { shellExecute.Call(0, u16("open"), u16(url), 0, 0, 1) }
 func alerte(m string)   { messageBox.Call(0, u16(m), u16(nom), 0x10|0x10000) }
 
+// Fenêtre Oui / Non, « Non » par défaut.
+func confirme(m string) bool {
+	r, _, _ := messageBox.Call(0, u16(m), u16(nom), 0x4|0x30|0x100|0x10000)
+	return r == 6
+}
+
 func main() {
 	exe, err := os.Executable()
 	if err != nil {
@@ -78,6 +84,16 @@ func main() {
 	if mode == "--ouvrir-admin" { // lu par le logiciel à la prochaine page ouverte
 		if err := os.WriteFile(chemin("maj", "ouvrir-admin"), []byte("1"), 0o600); err != nil {
 			alerte("La zone admin n'a pas pu être rouverte.\n\n" + err.Error())
+			return
+		}
+		mode = ""
+	}
+	if mode == "--secours-admin" {
+		if !confirme("Remettre à zéro l'accès des administrateurs système ?\n\nIls devront refaire leur double vérification et leur appareil, sur cet ordinateur. Leurs mots de passe ne changent pas.") {
+			return
+		}
+		if err := os.WriteFile(chemin("maj", "secours-admin"), []byte("1"), 0o600); err != nil {
+			alerte("L'accès de secours n'a pas marché.\n\n" + err.Error())
 			return
 		}
 		mode = ""

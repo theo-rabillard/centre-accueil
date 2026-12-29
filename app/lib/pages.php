@@ -38,6 +38,8 @@ function ecran_tableau(array $moi): string {
 }
 function tableau_camp(array $moi): string {
     $h = mes_creneaux($moi);
+    if (peut($moi, 'systeme') && admin_ouvert() && ($n = appareils_en_attente())) $h = '<div class="message ligne"><span>' . $n . ' appareil' . ($n > 1 ? 's' : '') . ' à valider.</span><a class="bouton plein" href="?p=appareils">Voir</a></div>' . $h;
+    if (!empty($moi['verrou_med'])) $h = '<div class="message ligne"><span>Les dossiers médicaux sont verrouillés.</span><a class="bouton plein" href="?p=soins">Déverrouiller</a></div>' . $h;
     if (peut($moi, 'medical')) { $n = count(prises_a_faire()); if ($n) $h = '<div class="message ligne"><span>' . $n . ' prise' . ($n > 1 ? 's' : '') . ' de traitement à noter.</span><a class="bouton plein" href="?p=soins">Voir les soins</a></div>' . $h; foreach (alertes_signes() as $s => $n) $h = '<div class="message erreur"><b>' . e($s) . '</b> notée chez ' . $n . ' personnes en 3 jours.</div>' . $h; }
     if (peut($moi, 'stock.modifier') && ($n = nb_apports())) $h = '<div class="message ligne"><span>' . $n . ' apport' . ($n > 1 ? 's' : '') . ' à contrôler.</span><a class="bouton plein" href="?p=apports">Contrôler</a></div>' . $h;
     if (peut($moi, 'missions.voir') && ($l = db()->query("SELECT id,titre,lieu FROM missions WHERE statut='encours' ORDER BY depart LIMIT 5")->fetchAll())) { $h .= '<section><h2>Missions en cours</h2><ul class="liste">'; foreach ($l as $m) $h .= '<li><a href="?p=mission&amp;id=' . $m['id'] . '">' . e($m['titre']) . '</a><small>' . e($m['lieu']) . '</small></li>'; $h .= '</ul></section>'; }
@@ -75,6 +77,8 @@ function ecran_personne(array $moi): string {
         if ($p['statut'] !== 'attente') $h .= ouvrir_form('visite_demander', 'suite') . cache('id', $id) . '<button class="ton">Demander une visite médicale</button></form>';
         $h .= '<div class="boutons suite">' . bouton_dialogue('app', 'Ajouter un apport', 'ton') . '<a class="bouton ton" href="?p=badges&amp;id=' . $id . '">Imprimer le badge</a></div>';
     }
+    if (!empty($moi['verrou_med'])) $h .= '<div class="message ligne"><span>Le dossier médical est verrouillé.</span><a class="bouton plein" href="?p=dossier&amp;id=' . $id . '">Déverrouiller</a></div>';
+    if (peut($moi, 'comptes') && admin_ouvert()) { $c = q('SELECT login, actif FROM users WHERE person_id=?', [$id])->fetch(); $h .= '<div class="boutons suite">' . ($c ? '<span class="puce">Compte : ' . e($c['login']) . ($c['actif'] ? '' : ' (désactivé)') . '</span>' : ($p['statut'] === 'admis' && !$p['sortie'] ? '<a class="bouton ton" href="?p=comptes&amp;personne=' . $id . '">Créer son compte</a>' : '')) . '</div>'; }
     if (peut($moi, 'medical')) {
         journal("A consulté le dossier médical n° $id"); $al = dossier_medical($id)['allergies']; if ($al !== '') $h .= '<div class="message erreur"><b>Allergies :</b> ' . e($al) . '</div>';
         $h .= notes_medicales($id) . dlg('note', 'Ajouter une note médicale', 'note_ajout', cache('id', $id) . choix('type', 'Type', array_combine(TYPES_NOTE, TYPES_NOTE)) . '<label class="champ"><span>Note</span><textarea name="contenu" rows="6" maxlength="8000" required></textarea></label>', 'Ajouter');

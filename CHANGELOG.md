@@ -1,5 +1,16 @@
 # Nouveautés
 
+## 1.5.0 (29/12/2026)
+
+- **Appareils à valider** : un administrateur ou un médecin qui se connecte sur un nouvel appareil attend qu'un administrateur l'accepte dans **Admin → Appareils**, où s'affichent son identifiant, son adresse IP, son appareil et un code à comparer. Un seul appareil par compte
+- **Adresse IP** : si elle change, il faut valider de nouveau (réglable)
+- **Double vérification obligatoire** pour les administrateurs et les médecins ; le code déverrouille la zone admin et les dossiers médicaux
+- **Relier un compte à une personne** : bouton dans Comptes, avec création de la fiche si elle n'existe pas
+- **Identifiants prenom.nom** pour tous les comptes reliés, créés tout seuls
+- **Accès de secours admin** sur l'ordinateur du logiciel, si le téléphone ou l'appareil est perdu
+
+Après la mise à jour : les comptes reliés à une personne passent en prenom.nom (l'ancien identifiant marche encore). Fais la mise à jour **sur l'ordinateur où le logiciel est installé**, avec ton téléphone à côté : tu devras activer la double vérification tout de suite.
+
 ## 1.4.0 (29/12/2026)
 
 - **Plan d'urgence** : un bouton affiche l'alerte et la consigne sur tous les écrans, et lance l'appel de toute la base en direct (présents, absents qui devraient être là, personnes à l'extérieur)

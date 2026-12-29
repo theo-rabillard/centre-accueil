@@ -4,12 +4,12 @@
   essai.py verifier URL VERSION     la version est bonne et les données sont toujours là
   essai.py maj URL VERSION [echec]  clique sur « Mettre à jour » puis attend la nouvelle version (ou le retour arrière)
 """
-import base64, hashlib, hmac, html, http.client, http.cookiejar, json, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, hmac, html, http.client, http.cookiejar, json, os, re, ssl, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 sys.stdout.reconfigure(encoding='utf-8')
 MDP = 'essai-motdepasse'
 
 class Poste:
-    def __init__(s, url): s.url = url.rstrip('/') + '/'; s.o = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ssl._create_unverified_context()), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    def __init__(s, url): s.url = url.rstrip('/') + '/'; s.pot = http.cookiejar.CookieJar(); s.o = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ssl._create_unverified_context()), urllib.request.HTTPCookieProcessor(s.pot))
     def lire(s, q='', data=None):
         try: r = s.o.open(s.url + q, urllib.parse.urlencode(data, doseq=True).encode() if data else None, timeout=60); s.code = r.status
         except urllib.error.HTTPError as e: r = e; s.code = e.code
@@ -28,7 +28,45 @@ def verif(ok, quoi, p=None):
 def totp(cle, decalage=0): # code de l'appli du téléphone
     h = hmac.new(base64.b32decode(cle), (int(time.time()) // 30 + decalage).to_bytes(8, 'big'), hashlib.sha1).digest(); o = h[19] & 15
     return str((int.from_bytes(h[o:o + 4], 'big') & 0x7fffffff) % 10**6).zfill(6)
-def entrer(url, login): p = Poste(url); p.envoyer('', 'connexion', login=login, mdp=MDP); verif('Mon compte' in p.page, 'connexion ' + login, p); return p
+# Téléphones et appareils des comptes d'essai, gardés d'un lancement à l'autre.
+FICHIER = os.path.join(tempfile.gettempdir(), 'essai-centre.json')
+ETAT = json.load(open(FICHIER)) if os.path.exists(FICHIER) and sys.argv[1] != 'installer' else {'totp': {}, 'dernier': {}, 'appareil': {}, 'neuf': sys.argv[1] == 'installer'}
+NOMS = {'admin': 'alex.admin', 'accueil1': 'agent.accueil', 'stock1': 'agent.stock', 'medecin1': 'agent.medecin', 'comptes1': 'agent.comptes'}
+OUVERTS = {}
+def garder(): json.dump(ETAT, open(FICHIER, 'w'))
+def code(login): # un code ne sert qu'une fois : attend le suivant si besoin
+    while True:
+        n = int(time.time()) // 30; d = ETAT['dernier'].get(login, 0)
+        for k in (0, 1):
+            if n + k > d: ETAT['dernier'][login] = n + k; garder(); return totp(ETAT['totp'][login], k)
+        time.sleep(1)
+def hote(url): return url.rstrip('/') # avec http ou https : ce sont deux connexions différentes
+def cookie(p, nom, valeur):
+    h = urllib.parse.urlsplit(p.url).hostname; h = h if '.' in h else h + '.local'
+    p.pot.set_cookie(http.cookiejar.Cookie(0, nom, valeur, None, False, h, False, False, '/', True, p.url.startswith('https'), None, False, None, None, {}))
+def activer_2fa(p, login):
+    p.envoyer('?p=profil', 'a2f_preparer'); ETAT['totp'][login] = re.search(r'secret=([A-Z2-7]+)', p.page)[1]; ETAT['dernier'][login] = 0
+    p.envoyer('?p=profil', 'a2f_activer', code=code(login)); sec = re.findall(r'<li>([A-Z2-7]{5}-[A-Z2-7]{5})</li>', p.page); verif(len(sec) == 8, 'double vérification activée : ' + login, p); return sec
+def entrer(url, login, neuf=False, attente=False):
+    c = (hote(url), login); p = OUVERTS.get(c)
+    if p and not neuf:
+        p.lire('?p=tableau')
+        if 'Mon compte' in p.page and 'oblige à activer' not in p.page and 'data-appareil=' not in p.page: return p
+    p = Poste(url); a = ETAT['appareil'].get('|'.join(c))
+    if a and not neuf: cookie(p, 'centre_appareil' + '_s' * p.url.startswith('https'), a)
+    p.envoyer('', 'connexion', login=NOMS.get(login, login) if ETAT['neuf'] else login, mdp=MDP)
+    if 'Double vérification</h1>' in p.page: p.envoyer('', 'code', code=code(login))
+    verif('Mon compte' in p.page, 'connexion ' + login, p); p.lire('?p=tableau')
+    if 'oblige à activer' in p.page: activer_2fa(p, login); p.lire('?p=tableau')
+    if attente: return p
+    if 'data-appareil="attente"' in p.page:
+        n = re.search(r'class="gros">(\d{4})', p.page)[1]; ad = entrer(sys.argv[2], 'admin'); ad.lire('?p=appareils')
+        x = [i for i in re.findall(r'<li>.*?</li>', ad.page, re.S) if f'code <b>{n}</b>' in i]; verif(len(x) == 1, f"demande visible par l'admin (code {n})", ad)
+        ad.envoyer('?p=appareils', 'appareil_valider', id=re.search(r'"appareil_valider".*?name="id" value="(\d+)"', x[0], re.S)[1]); verif('accepté' in ad.message(), 'appareil validé : ' + login, ad); p.lire('?p=tableau')
+    verif('data-appareil=' not in p.page, 'entrée : ' + login, p)
+    for k in p.pot:
+        if k.name == 'centre_appareil' + '_s' * p.url.startswith('https'): ETAT['appareil']['|'.join(c)] = k.value
+    garder(); OUVERTS[c] = p; return p
 def attendre(url, n=90):
     for _ in range(n):
         try:
@@ -52,26 +90,35 @@ def donnees(url, n=5):
 mode, url = sys.argv[1:3]
 if mode == 'installer':
     p = attendre(url); verif('Bienvenue' in p.page, "assistant d'installation", p)
-    p.envoyer('', 'installer', centre='Centre d\'essai', places='50', prenom='Alex', nom='Admin', login='admin', mdp=MDP, mdp2=MDP); verif('Installation terminée' in p.message(), 'installation', p)
+    p.envoyer('', 'installer', centre='Centre d\'essai', places='50', prenom='Alex', nom='Admin', mdp=MDP, mdp2=MDP); verif('Installation terminée' in p.message() and 'alex.admin' in p.message(), 'installation, identifiant prenom.nom', p)
+    p.lire('?p=comptes'); verif('oblige à activer' in p.page, 'rien sans double vérification', p); p.envoyer('?p=profil', 'personne_ajout', nom='x', prenom='y'); verif('ne permet pas' in p.message(), 'aucune action sans double vérification', p); p.envoyer('?p=profil', 'a2f_preparer'); p.envoyer('?p=profil', 'a2f_activer', code='000000'); verif("n&#039;est pas bon" in p.page, 'mauvais code refusé', p); sec = activer_2fa(p, 'admin')
+    p.lire('?p=appareils'); verif('Cet appareil' in p.page, "premier administrateur accepté sur l'ordinateur", p); OUVERTS[(hote(url), 'admin')] = p
+    for k in p.pot:
+        if k.name == 'centre_appareil': ETAT['appareil'][hote(url) + '|admin'] = k.value
+    garder()
     p.lire('?p=comptes'); verif('enregistre d\'abord la personne' in html.unescape(p.page), 'pas de compte sans personne enregistrée', p)
     for i, (r, role) in enumerate((('accueil', 3), ('stock', 4), ('medecin', 5)), 2):
         p.envoyer('?p=arrivee', 'personne_ajout', type='equipe', fonction=r, prenom='Agent', nom=r); verif(f'n° {i}' in p.message(), f'personne {r} enregistrée', p)
-        p.envoyer('?p=comptes', 'compte_ajout', person_id=i, login=r + '1', role_id=role, mdp=MDP); verif(p.message() == 'Compte créé.', 'compte ' + r, p)
-        p.envoyer('?p=comptes', 'compte_ajout', person_id=i, login=r + '2', role_id=role, mdp=MDP); verif('déjà un compte' in p.message(), 'un seul compte par personne', p)
+        p.envoyer('?p=comptes', 'compte_ajout', person_id=i, role_id=role, mdp=MDP); verif(p.message() == f'Compte créé. Identifiant : agent.{r}', 'compte ' + r, p)
+        p.envoyer('?p=comptes', 'compte_ajout', person_id=i, role_id=role, mdp=MDP); verif('déjà un compte' in p.message(), 'un seul compte par personne', p)
     a = entrer(url, 'accueil1'); a.envoyer('?p=arrivee', 'personne_ajout', nom='Test', prenom='Jeanne', naissance='1990-05-04', emplacement='Lit 12'); verif('dossier n° 5' in a.message(), 'personne enregistrée', a)
     a.lire('?p=personne&id=5'); verif('Dossier médical' not in a.page, "l'accueil ne voit pas le médical")
     a.lire('?p=comptes'); verif(a.code == 403, "l'accueil ne voit pas les comptes")
     s = entrer(url, 'stock1'); s.envoyer('?p=stock', 'stock_ajout', nom='Couvertures', unite='pièces', seuil='10', quantite='12')
     s.envoyer('?p=stock', 'stock_mouvement', id='1', nombre='5', sens='sortie', tiers='Cuisine'); s.envoyer('?p=stock', 'stock_mouvement', id='1', nombre='50', sens='sortie', tiers='Cuisine'); verif('pas assez' in s.message(), 'sortie de stock trop grande refusée', s)
     s.lire('?p=personnes'); verif(s.code == 403, 'le stock ne voit pas les personnes')
-    s.envoyer('?p=stock', 'compte_ajout', nom='x', login='pirate', role_id=1, person_id=5, mdp=MDP); verif('ne permet pas' in s.message(), 'création de compte refusée au stock', s)
-    m = entrer(url, 'medecin1'); m.envoyer('?p=personne&id=5', 'note_ajout', id='5', type='Allergie', contenu='Pénicilline'); verif('Note médicale ajoutée' in m.message(), 'note médicale', m)
+    s.envoyer('?p=stock', 'compte_ajout', nom='x', role_id=1, person_id=5, mdp=MDP); verif('ne permet pas' in s.message(), 'création de compte refusée au stock', s)
+    # Appareil à valider : le médecin ne voit rien avant
+    m = entrer(url, 'medecin1', attente=True); verif('En attente de validation' in m.page, 'médecin : appareil en attente', m); m.lire('?p=personne&id=5'); verif('Jeanne' not in m.page, 'aucun patient visible avant validation', m); m.envoyer('?p=profil', 'note_ajout', id='5', contenu='x'); verif('ne permet pas' in m.message(), 'aucune action avant validation', m); verif(json.loads(m.lire('?p=direct'))['appareil'] == 'attente' and json.loads(p.lire('?p=direct'))['attente'] == 1, 'demande signalée en direct')
+    p.lire('?p=appareils'); verif('agent.medecin' in p.page and 'Cet ordinateur' in p.page, 'demande avec adresse et appareil', p); i = re.search(r'"appareil_refuser".*?name="id" value="(\d+)"', p.page, re.S)[1]; p.envoyer('?p=appareils', 'appareil_refuser', id=i); m.lire('?p=soins'); verif('Appareil refusé' in m.page, 'refus', m); p.envoyer('?p=appareils', 'appareil_valider', id=i); m.lire('?p=soins'); verif('À donner' in m.page, 'accepté ensuite : entrée', m); OUVERTS[(hote(url), 'medecin1')] = m
+    m2 = entrer(url, 'medecin1', neuf=True); verif('remplac' not in m2.page, 'deuxième appareil accepté', m2); m.lire('?p=soins'); verif('En attente de validation' in m.page, "un seul appareil : l'ancien est coupé", m); m = m2
+    m.envoyer('?p=personne&id=5', 'note_ajout', id='5', type='Allergie', contenu='Pénicilline'); verif('Note médicale ajoutée' in m.message(), 'note médicale', m)
     p.lire('?p=personne&id=5'); verif('Pénicilline' not in p.page, "l'admin ne voit pas le médical")
     # Rôles
     p.envoyer('?p=roles', 'role_ajout', nom='Chef des comptes', **{'droits[]': ['comptes', 'bord.ecrire']}); verif('Rôle enregistré' in p.message(), 'rôle créé', p)
     rid = re.findall(r'<option value="(\d+)">Chef des comptes', p.lire('?p=comptes') )[0]
-    p.envoyer('?p=arrivee', 'personne_ajout', type='equipe', prenom='Agent', nom='comptes'); p.envoyer('?p=comptes', 'compte_ajout', person_id=6, login='comptes1', role_id=rid, mdp=MDP); verif(p.message() == 'Compte créé.', 'compte avec le nouveau rôle', p)
-    k = entrer(url, 'comptes1'); k.envoyer('?p=comptes', 'compte_ajout', person_id=5, login='pirate', role_id=1, mdp=MDP); verif('ne peux pas donner' in k.message(), 'sans les droits, impossible de créer un administrateur', k)
+    p.envoyer('?p=arrivee', 'personne_ajout', type='equipe', prenom='Agent', nom='comptes'); p.envoyer('?p=comptes', 'compte_ajout', person_id=6, role_id=rid, mdp=MDP); verif('agent.comptes' in p.message(), 'compte avec le nouveau rôle', p)
+    k = entrer(url, 'comptes1'); k.envoyer('?p=comptes', 'compte_ajout', person_id=5, role_id=1, mdp=MDP); verif('ne peux pas donner' in k.message(), 'sans les droits, impossible de créer un administrateur', k)
     k.lire('?p=securite'); verif(k.code == 403, 'sécurité interdite sans le droit')
     # Scan
     s.envoyer('?p=stock', 'stock_modif', id='1', nom='Couvertures', code='3017620422003', unite='pièces', seuil='10')
@@ -95,7 +142,7 @@ if mode == 'installer':
     # Contrôle des entrées : arrivée, attente, visite, décision, poste, sortie, retour, départ
     p.envoyer('?p=arrivee', 'personne_ajout', nom='Durand', prenom='Marc', naissance='1985-02-03', matricule='B-77', famille='Convoi 3', emplacement='Tente 4', telephone='0600000000', ancien_poste='Ancien militaire', etudes='Bac', visite='on')
     verif('en attente du médecin' in p.message() and 'n° 7' in p.message(), 'arrivée en attente du médecin', p)
-    p.envoyer('?p=comptes', 'compte_ajout', person_id=7, login='marc', role_id=3, mdp=MDP); verif('médecin' in p.message(), 'pas de compte avant la visite', p)
+    p.envoyer('?p=comptes', 'compte_ajout', person_id=7, role_id=3, mdp=MDP); verif('médecin' in p.message(), 'pas de compte avant la visite', p)
     a.envoyer('?p=personne&id=7', 'dehors_sortie', id='7', ou='Forêt'); verif('ne peut pas sortir' in a.message(), 'pas de sortie avant la visite', a)
     m.lire('?p=visites'); verif('Marc Durand' in m.page, 'le médecin voit la file', m); a.lire('?p=visite&id=7'); verif(a.code == 403, "l'accueil n'ouvre pas la visite")
     m.envoyer('?p=visite&id=7', 'visite_enregistrer', id='7', symptomes='Toux secrète', douleur='4', temperature='38.5', decision='isolement', consigne='Tente à part')
@@ -158,13 +205,13 @@ if mode == 'installer':
     s.envoyer('?p=inventaire&id=1', 'inv_finir', id='1'); verif('2 correction(s)' in s.message(), 'inventaire terminé', s); s.lire('?p=stock'); verif('6 pièces' in s.page and 'Savon' in s.page, 'stock corrigé', s); s.lire('?p=historique-stock&type=inventaire'); verif('Correction d&#039;inventaire' in s.page and '−1' in s.page, 'corrections gardées dans l\'historique', s)
     s.envoyer('?p=stock', 'stock_mouvement', id='1', nombre='1', sens='entree', tiers='Don')
     # Double vérification
-    p.envoyer('?p=securite', 'secu_regles', inactivite='30', essais='5', mdp_min='10', a2f_oblige='on'); m.lire('?p=visites'); verif('oblige à activer' in m.page, 'double vérification obligatoire pour le médecin', m); p.lire('?p=profil')
-    p.envoyer('?p=profil', 'a2f_preparer'); cle = re.search(r'secret=([A-Z2-7]+)', p.page)[1]; p.envoyer('?p=profil', 'a2f_activer', code='000000'); verif("n&#039;est pas bon" in p.page, 'mauvais code refusé', p)
-    c0 = totp(cle); p.envoyer('?p=profil', 'a2f_activer', code=c0); sec = re.findall(r'<li>([A-Z2-7]{5}-[A-Z2-7]{5})</li>', p.page); verif(len(sec) == 8, 'double vérification activée, 8 codes de secours', p)
-    n = Poste(url); n.envoyer('', 'connexion', login='admin', mdp=MDP); verif('Double vérification' in n.page and 'Mon compte' not in n.page, 'code demandé après le mot de passe', n); n.lire('?p=comptes'); verif('Double vérification' in n.page, 'rien de visible sans le code', n)
-    n.envoyer('', 'code', code=c0); verif('déjà utilisé' in n.message(), 'le même code ne marche pas deux fois', n); n.envoyer('', 'code', code=sec[0].lower()); verif('Mon compte' in n.page, 'code de secours', n)
-    n = Poste(url); n.envoyer('', 'connexion', login='admin', mdp=MDP); n.envoyer('', 'code', code=sec[0]); verif('incorrect' in n.message(), 'code de secours utilisable une seule fois', n); n.envoyer('', 'code', code=totp(cle, 1)); verif('Mon compte' in n.page, 'code du téléphone', n)
-    p.envoyer('?p=securite', 'secu_regles', inactivite='30', essais='5', mdp_min='10'); p.envoyer('?p=profil', 'a2f_retirer', mdp=MDP); verif('vérification retirée' in p.message(), 'double vérification retirée', p)
+    m.envoyer('?p=profil', 'a2f_retirer', mdp=MDP); verif('obligatoire' in m.message(), 'le médecin ne peut pas la retirer', m); p.envoyer('?p=securite', 'secu_regles', inactivite='30', essais='5', mdp_min='10'); verif('Règles enregistrées' in p.message(), 'règles', p)
+    n = Poste(url); n.envoyer('', 'connexion', login='alex.admin', mdp=MDP); verif('Double vérification' in n.page and 'Mon compte' not in n.page, 'code demandé après le mot de passe', n); n.lire('?p=comptes'); verif('Double vérification' in n.page, 'rien de visible sans le code', n)
+    c0 = code('admin'); n.envoyer('', 'code', code=c0); verif('En attente de validation' in n.page, "l'admin aussi : deuxième appareil en attente", n); n = Poste(url); n.envoyer('', 'connexion', login='alex.admin', mdp=MDP); n.envoyer('', 'code', code=c0); verif('déjà utilisé' in n.message(), 'le même code ne marche pas deux fois', n); n.envoyer('', 'code', code=sec[0].lower()); verif('Mon compte' in n.page, 'code de secours', n)
+    n = Poste(url); n.envoyer('', 'connexion', login='alex.admin', mdp=MDP); n.envoyer('', 'code', code=sec[0]); verif('incorrect' in n.message(), 'code de secours utilisable une seule fois', n); p.lire('?p=comptes'); verif('agent.stock' in p.page, "l'appareil accepté marche toujours", p)
+    # Identifiants prenom.nom, homonyme et compte relié à une nouvelle fiche
+    p.envoyer('?p=arrivee', 'personne_ajout', type='equipe', prenom='Agent', nom='Stock'); i = re.search(r'dossier n° (\d+)', p.message())[1]; p.envoyer('?p=comptes', 'compte_ajout', person_id=i, role_id='4', mdp=MDP); verif('agent.stock2' in p.message(), 'homonyme : numéro ajouté', p); u = re.search(r'agent\.stock2 ».*?name="id" value="(\d+)"', p.page, re.S)[1]
+    p.envoyer('?p=comptes', 'compte_relier', id=u, person_id='', prenom='Zoé', nom="D'Ampère Léa"); verif('zoe.d-ampere-lea' in p.message(), 'relié à une nouvelle fiche', p); n = Poste(url); n.envoyer('', 'connexion', login='agent.stock2', mdp=MDP); verif('Mon compte' in n.page and 'zoe.d-ampere-lea' in n.message(), 'ancien identifiant accepté', n)
     # Sauvegarde et restauration
     SM = 'sauvegarde-essai'; p.envoyer('?p=sauvegardes', 'sauve_regler', mdp=SM, mdp2=SM, dest=''); verif('La première est faite' in p.message(), 'sauvegarde faite', p); nom = re.search(r'f=(centre-manuel-[\d_-]+\.centre)', p.page)[1]
     brut = p.o.open(p.url + '?p=sauvegarde-fichier&f=' + nom).read(); verif(brut[:17] == b'CENTRESAUVEGARDE1' and b'Jeanne' not in brut and b'Durand' not in brut, 'fichier illisible sans mot de passe'); a.lire('?p=sauvegarde-fichier&f=' + nom); verif(a.code == 403, "l'accueil ne télécharge pas les sauvegardes")
@@ -178,18 +225,19 @@ elif mode == 'verifier':
 elif mode == 'ancien-compte': # après une mise à jour depuis la 1.0.1
     attendre(url); a = entrer(url, 'admin'); a.lire('?p=reglages'); verif(f'Version installée : <b>{sys.argv[3]}</b>' in a.page, 'version ' + sys.argv[3], a); donnees(url, 1)
     a.lire('?p=comptes'); verif('À relier à une personne' in a.page and 'Gestionnaire de stock' in a.page, 'anciens comptes repris', a)
-    a.envoyer('?p=arrivee', 'personne_ajout', type='equipe', prenom='Alex', nom='Admin'); a.envoyer('?p=comptes', 'compte_modif', id='1', person_id='2'); verif('Alex Admin' in a.page and 'Compte modifié' in a.message(), 'ancien compte relié', a)
+    a.envoyer('?p=arrivee', 'personne_ajout', type='equipe', prenom='Alex', nom='Admin'); a.envoyer('?p=comptes', 'compte_relier', id='1', person_id='2'); verif('Alex Admin' in a.page and 'alex.admin' in a.message(), 'ancien compte relié', a)
 elif mode == 'reseau': # ouvre au réseau (Windows) ou utilise l'adresse donnée (Linux)
     attendre(url); a = entrer(url, 'admin')
     if len(sys.argv) > 3: lan = sys.argv[3]
     else:
         a.envoyer('?p=securite', 'secu_reseau', reseau='1'); verif('Changement en cours' in a.page, 'changement annoncé', a); calme(url, a); x = re.search(r'https://[\d.]+:\d+', a.page); verif(bool(x), 'ouvert au réseau', a); lan = x[0]
-    print(lan); attendre(lan); n = entrer(lan, 'admin'); verif('Zone admin bloquée' in n.page, 'zone admin cachée depuis le réseau', n)
+    a.envoyer('?p=comptes', 'compte_ajout', person_id=re.search(r'dossier n° (\d+)', html.unescape(a.envoyer('?p=arrivee', 'personne_ajout', type='equipe', prenom='Bob', nom='Reseau')))[1], role_id='1', mdp=MDP); verif('bob.reseau' in a.message(), 'deuxième administrateur', a)
+    print(lan); attendre(lan); n = entrer(lan, 'bob.reseau'); verif('Zone admin bloquée' in n.page, 'zone admin cachée depuis le réseau', n)
     n.lire('?p=comptes'); verif(n.code == 403 and 'bloquée' in n.page, 'zone admin refusée depuis le réseau', n)
     n.envoyer('?p=profil', 'secu_admin', niveau='reseau'); verif('bloquée' in n.message(), 'action admin refusée depuis le réseau', n)
     a = entrer(url, 'admin'); a.envoyer('?p=securite', 'secu_admin', niveau='reseau'); n.lire('?p=comptes'); verif(n.code == 200, 'zone admin ouverte au réseau quand on le choisit', n)
     if len(sys.argv) <= 3:
-        a.envoyer('?p=securite', 'secu_reseau', reseau='1', chiffre='0'); calme(url, a); x = re.search(r'http://(?!localhost)[\d.]+:\d+', a.page); verif(bool(x) and 'Connexion chiffrée désactivée' in a.page, 'HTTPS coupé', a); attendre(x[0]); n = entrer(x[0], 'admin'); n.lire('?p=comptes'); verif(n.code == 403, 'sans HTTPS, zone admin bloquée depuis le réseau', n)
+        a.envoyer('?p=securite', 'secu_reseau', reseau='1', chiffre='0'); calme(url, a); x = re.search(r'http://(?!localhost)[\d.]+:\d+', a.page); verif(bool(x) and 'Connexion chiffrée désactivée' in a.page, 'HTTPS coupé', a); attendre(x[0]); n = entrer(x[0], 'bob.reseau'); n.lire('?p=comptes'); verif(n.code == 403, 'sans HTTPS, zone admin bloquée depuis le réseau', n)
         a.envoyer('?p=securite', 'secu_reseau', reseau='1', chiffre='1'); calme(url, a); verif('https://' in a.page, 'HTTPS remis', a)
     a.envoyer('?p=securite', 'secu_admin', niveau='ferme'); a.lire('?p=comptes'); verif(a.code == 403 and 'fermée' in a.page, 'zone admin fermée partout', a)
     if len(sys.argv) <= 3: print('réseau laissé ouvert')
@@ -197,6 +245,8 @@ elif mode == 'admin-rouverte':
     attendre(url); a = entrer(url, 'admin'); a.lire('?p=comptes'); verif(a.code == 200, 'zone admin rouverte depuis l\'ordinateur', a)
     a.envoyer('?p=securite', 'secu_deconnecter'); verif('Tout le monde est déconnecté' in a.message(), 'déconnexion générale', a)
     if 'name="reseau"' in a.page: a.envoyer('?p=securite', 'secu_reseau', reseau='0'); calme(url, a); verif('https://' not in a.page, 'réseau refermé', a)
+elif mode == 'secours': # après « Accès de secours admin » : tout est à refaire sur l'ordinateur
+    attendre(url); a = Poste(url); a.envoyer('', 'connexion', login='alex.admin', mdp=MDP); a.lire('?p=comptes'); verif('oblige à activer' in a.page, 'double vérification remise à zéro', a); a = entrer(url, 'admin', neuf=True); a.lire('?p=appareils'); verif('Cet appareil' in a.page, "l'administrateur retrouve son accès", a)
 elif mode == 'maj':
     voulue, echec = sys.argv[3], 'echec' in sys.argv; attendre(url); a = entrer(url, 'admin')
     a.lire('?p=reglages'); avant = re.search(r'Version installée : <b>([\d.]+)', a.page)[1]

@@ -44,7 +44,7 @@ Les données sont sauvegardées avant chaque mise à jour.
 - **Stock** : scan de codes-barres et QR codes (douchette USB ou caméra), étiquettes, alertes
 - **Encyclopédie** du camp : articles, recherche, liens `[[Titre]]`, images, historique
 - **Journal de bord** et **rapports de mission**
-- **Zone admin** : comptes liés aux personnes, rôles, sécurité, journal d'activité, mises à jour
+- **Zone admin** : comptes liés aux personnes (identifiants prenom.nom), appareils acceptés, rôles, sécurité, journal d'activité, mises à jour
 
 Chaque compte a un rôle. Les rôles se créent et se modifient droit par droit.
 
@@ -56,6 +56,8 @@ Au départ, le logiciel s'ouvre seulement sur l'ordinateur où il est installé.
 - **Linux** : `bash ~/centre-accueil/reseau.sh oui`
 
 La zone admin reste bloquée depuis le réseau, sauf si tu choisis le contraire. Si tu l'as fermée partout, rouvre-la depuis l'ordinateur : raccourci **Rouvrir la zone admin** (Windows) ou `rouvrir-admin.sh` (Linux).
+
+**Administrateurs et médecins** : la double vérification est obligatoire, et chacun n'entre que depuis un seul appareil, accepté dans **Admin → Appareils**. Le premier administrateur est accepté directement sur l'ordinateur du logiciel. Téléphone ou appareil perdu, et aucun autre administrateur ? Utilise le raccourci **Accès de secours admin** (Windows) ou `secours-admin.sh` (Linux), puis connecte-toi sur cet ordinateur.
 
 ## Où sont mes données ?
 

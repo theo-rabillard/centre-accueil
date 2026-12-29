@@ -71,7 +71,7 @@ dire "Mise en place de la version $VERSION"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 sed '1,/^__FICHIERS__$/d' "$CE_FICHIER" | base64 -d | tar -xz -C "$TMP" || stop "ce fichier d'installation est abime, retelecharge-le."
 rm -rf app.ancien; if [ -d app ]; then mv app app.ancien; fi
-cp -r "$TMP/app" app; cp "$TMP/Dockerfile" "$TMP/docker-compose.yml" "$TMP/apache.conf" "$TMP/reseau.sh" "$TMP/rouvrir-admin.sh" .; cp "$TMP/update.sh" update.sh.new; mv update.sh.new update.sh
+cp -r "$TMP/app" app; cp "$TMP/Dockerfile" "$TMP/docker-compose.yml" "$TMP/apache.conf" "$TMP/reseau.sh" "$TMP/rouvrir-admin.sh" "$TMP/secours-admin.sh" .; cp "$TMP/update.sh" update.sh.new; mv update.sh.new update.sh
 
 # 5. Demarrage et mise a jour des tables
 dire "Demarrage (quelques minutes la premiere fois)"
