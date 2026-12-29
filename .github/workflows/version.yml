@@ -1,0 +1,113 @@
+name: Fabriquer et publier
+# À chaque envoi : fabrique les installateurs et les essaie sur un vrai Windows et un vrai Linux.
+# Sur main, si le numéro dans app/VERSION est nouveau, la version est publiée automatiquement.
+on:
+  push:
+    branches: [main, "version-*"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  fabriquer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache: false }
+      - run: sudo apt-get update && sudo apt-get install -y nsis binutils-mingw-w64-x86-64 librsvg2-bin php-cli shellcheck zstd
+      - run: python3 -m venv /tmp/py && /tmp/py/bin/pip install pefile==2024.8.26 pillow==11.3.0 && echo /tmp/py/bin >> "$GITHUB_PATH"
+      - name: Vérifier le code
+        run: |
+          find app -name '*.php' -print0 | xargs -0 -n1 php -l
+          shellcheck linux/*.sh tests/*.sh -e SC2016,SC2034,SC1091,SC2317
+          test -z "$(gofmt -l windows/lanceur)"
+      - uses: actions/cache@v4
+        with: { path: composants/cache, key: "composants-${{ hashFiles('windows/composants.txt') }}" }
+      - run: python3 windows/composants.py composants
+      - name: Fabriquer les installateurs
+        run: |
+          python3 windows/construire.py composants
+          bash linux/construire.sh
+          bash linux/empreintes.sh dist "$(cat app/VERSION)"
+          bash tests/fausses-versions.sh composants
+      - uses: actions/upload-artifact@v4
+        with: { name: installateurs, path: dist, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: essais, path: dist-essai, retention-days: 3, if-no-files-found: error }
+
+  essai-windows:
+    needs: fabriquer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env: { CENTRE_ACCUEIL_MAJ: "http://127.0.0.1:9000" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installateurs, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: essais, path: essais }
+      - name: Installer puis essayer
+        shell: pwsh
+        run: |
+          function Verifier($quoi) { if ($LASTEXITCODE -ne 0) { throw "Echec : $quoi" } }
+          $p = Start-Process dist\CentreAccueil-Installation.exe -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installation : code $($p.ExitCode)" }
+          New-Item -ItemType Directory enligne | Out-Null
+          Copy-Item essais\99.0.0\* enligne
+          Start-Process python -ArgumentList '-m','http.server','9000','--bind','127.0.0.1','-d','enligne' -WindowStyle Hidden
+          Start-Process "$env:ProgramData\CentreAccueil\programme\CentreAccueil.exe"
+          $url = 'http://localhost:8080'
+          python tests\essai.py installer $url; Verifier 'essai'
+          python tests\essai.py maj $url 99.0.0; Verifier 'mise a jour'
+          Copy-Item essais\99.1.0\* enligne -Force
+          python tests\essai.py maj $url 99.1.0 echec; Verifier 'retour arriere'
+          Start-Process "$env:ProgramData\CentreAccueil\programme\CentreAccueil.exe" -ArgumentList '--arreter' -Wait
+          Start-Sleep 2
+          if (Get-Process CentreAccueil,mysqld,frankenphp -ErrorAction SilentlyContinue) { throw "Le logiciel ne s'arrete pas" }
+          Start-Process "$env:ProgramData\CentreAccueil\programme\CentreAccueil.exe"
+          python tests\essai.py verifier $url 99.0.0; Verifier 'redemarrage'
+      - name: Journaux
+        if: always()
+        shell: pwsh
+        run: |
+          $d = "$env:ProgramData\CentreAccueil"
+          Get-ChildItem $d, "$d\sauvegardes", "$d\maj" -ErrorAction SilentlyContinue | Format-Table Name, Length, LastWriteTime
+          foreach ($f in 'lanceur.log','php.log','site.log','mysql.log') { "===== $f"; Get-Content "$d\journaux\$f" -Tail 60 -ErrorAction SilentlyContinue }
+
+  essai-linux:
+    needs: fabriquer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installateurs, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: essais, path: essais }
+      - name: Installer, essayer, mettre à jour
+        run: |
+          bash dist/centre-accueil-installer.sh
+          python3 tests/essai.py installer http://localhost:8080
+          (cd essais/99.0.0 && python3 -m http.server 9000 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 1
+          CENTRE_ACCUEIL_MAJ=http://127.0.0.1:9000 bash ~/centre-accueil/update.sh
+          python3 tests/essai.py verifier http://localhost:8080 99.0.0
+      - if: failure()
+        run: cd ~/centre-accueil && docker compose logs --tail 80
+
+  publier:
+    needs: [fabriquer, essai-windows, essai-linux]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installateurs, path: dist }
+      - name: Publier si la version est nouvelle
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V="$(cat app/VERSION)"
+          if gh release view "v$V" >/dev/null 2>&1; then echo "La version $V est déjà publiée."; exit 0; fi
+          awk -v v="## $V" 'index($0,v)==1{p=1;next} /^## /{p=0} p' CHANGELOG.md > notes.md
+          gh release create "v$V" dist/* --target "$GITHUB_SHA" --title "Version $V" --notes-file notes.md --latest

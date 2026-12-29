@@ -1,0 +1,7 @@
+dist/
+composants/
+__pycache__/
+*.syso
+.env
+config.json
+dist-essai/

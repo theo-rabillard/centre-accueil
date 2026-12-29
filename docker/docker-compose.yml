@@ -1,0 +1,26 @@
+name: centre-accueil
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_NAME}
+      MARIADB_USER: ${DB_USER}
+      MARIADB_PASSWORD: ${DB_PASS}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes: ["donnees:/var/lib/mysql"]
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      DB_HOST: db
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASS: ${DB_PASS}
+      APP_KEY: ${APP_KEY}
+      TZ: Europe/Paris
+    # 127.0.0.1 = accessible seulement depuis cet ordinateur
+    ports: ["127.0.0.1:${PORT}:80"]
+volumes:
+  donnees:
