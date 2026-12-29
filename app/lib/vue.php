@@ -13,6 +13,8 @@ const ICONES = [
  'encyclo'=>'M21 4c-1.100-.350-2.300-.500-3.500-.500-1.950 0-4.050.400-5.500 1.500-1.450-1.100-3.550-1.500-5.500-1.500S2.450 3.900 1 5v14.650c0 .300.300.450.500.350 1.350-.650 3.300-1 5-1 1.950 0 4.050.400 5.500 1.500 1.350-.850 3.800-1.500 5.500-1.500 1.650 0 3.350.300 4.750 1.050.350.100.750-.050.750-.400V5c-.600-.450-1.250-.750-2-1zm0 13.500c-1.100-.350-2.300-.500-3.500-.500-1.700 0-4.150.650-5.500 1.500V7c1.350-.850 3.800-1.500 5.500-1.500 1.200 0 2.400.150 3.500.500z',
  'bord'=>'M3 17.250V21h3.750L17.800 9.940l-3.750-3.750zM20.700 7.040a1 1 0 0 0 0-1.410l-2.340-2.340a1 1 0 0 0-1.410 0l-1.830 1.830 3.750 3.750zM12 19h9v2h-9z',
  'mission'=>'M14.400 6 14 4H5v17h2v-7h5.600l.400 2h7V6z',
+ 'porte'=>'M11 7 9.600 8.400 12.200 11H2v2h10.200l-2.600 2.600L11 17l5-5zm9 12h-8v2h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-8v2h8z',
+ 'poste'=>'M20 6h-4V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-6 0h-4V4h4z',
  'plus'=>'M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
  'profil'=>'M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4 0-9 2-9 5v3h18v-3c0-3-5-5-9-5z',
 ];
@@ -30,14 +32,14 @@ function ouvrir_form(string $action, string $classe = ''): string {
 }
 // Chaque écran : titre, icône, droits qui l'ouvrent (un seul suffit), zone admin ou non.
 const ECRANS = [
-    'tableau' => ['Tableau de bord', 'accueil', []], 'personnes' => ['Personnes', 'personnes', ['personnes.voir']], 'stock' => ['Stock', 'stock', ['stock.voir']],
-    'encyclopedie' => ['Encyclopédie', 'encyclo', ['encyclo.voir']], 'bord' => ['Journal de bord', 'bord', ['bord.voir']], 'missions' => ['Missions', 'mission', ['missions.voir']],
+    'tableau' => ['Tableau de bord', 'accueil', []], 'entrees' => ['Entrées et sorties', 'porte', ['entrees']], 'visites' => ['Visites médicales', 'medical', ['medical']], 'personnes' => ['Personnes', 'personnes', ['personnes.voir']], 'stock' => ['Stock', 'stock', ['stock.voir']],
+    'encyclopedie' => ['Encyclopédie', 'encyclo', ['encyclo.voir']], 'bord' => ['Journal de bord', 'bord', ['bord.voir']], 'missions' => ['Missions', 'mission', ['missions.voir']], 'postes' => ['Postes', 'poste', ['entrees']],
     'comptes' => ['Comptes', 'comptes', ['comptes']], 'roles' => ['Rôles', 'role', ['roles']], 'securite' => ['Sécurité', 'securite', ['systeme']], 'activite' => ["Journal d'activité", 'journal', ['audit']], 'reglages' => ['Réglages', 'reglages', ['systeme']],
     'profil' => ['Mon compte', 'profil', []],
 ];
 // Écrans sans ligne dans le menu : écran du menu à allumer, droit demandé.
 const SOUS_ECRANS = [
-    'personne' => ['personnes', 'personnes.voir'], 'scan' => ['stock', 'stock.modifier'], 'etiquettes' => ['stock', 'stock.modifier'],
+    'personne' => ['personnes', 'personnes.voir'], 'arrivee' => ['entrees', 'entrees'], 'visite' => ['visites', 'medical'], 'scan' => ['stock', 'stock.modifier'], 'etiquettes' => ['stock', 'stock.modifier'],
     'article' => ['encyclopedie', 'encyclo.voir'], 'article-ecrire' => ['encyclopedie', 'encyclo.modifier'], 'article-historique' => ['encyclopedie', 'encyclo.modifier'],
     'mission' => ['missions', 'missions.voir'], 'mission-ecrire' => ['missions', 'missions.modifier'], 'plus' => ['plus', ''],
 ];

@@ -1,7 +1,7 @@
 <?php
 // Rôles, droits et protection de la zone admin.
 const DROITS = [
-    'personnes.voir' => 'Voir les personnes', 'personnes.modifier' => 'Enregistrer et modifier les personnes', 'medical' => 'Lire et écrire les dossiers médicaux',
+    'personnes.voir' => 'Voir les personnes', 'personnes.modifier' => 'Modifier les fiches des personnes', 'entrees' => 'Gérer les arrivées, sorties, départs et postes', 'medical' => 'Lire et écrire les dossiers médicaux',
     'stock.voir' => 'Voir le stock', 'stock.modifier' => 'Modifier et scanner le stock',
     'encyclo.voir' => "Lire l'encyclopédie", 'encyclo.modifier' => "Écrire dans l'encyclopédie",
     'bord.voir' => 'Lire le journal de bord', 'bord.ecrire' => 'Écrire dans le journal de bord',

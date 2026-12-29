@@ -1,6 +1,6 @@
 <?php
 // Point d'entrée unique : installation, connexion, puis écrans selon l'accès.
-foreach (['base', 'droits', 'vue', 'maj', 'actions', 'pages', 'admin', 'stock', 'encyclo', 'bord'] as $f) require __DIR__ . "/../lib/$f.php";
+foreach (['base', 'droits', 'vue', 'maj', 'actions', 'pages', 'admin', 'stock', 'encyclo', 'bord', 'entrees'] as $f) require __DIR__ . "/../lib/$f.php";
 ini_set('display_errors', '0');
 header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 header('X-Content-Type-Options: nosniff'); header('Permissions-Policy: camera=(self), microphone=(), geolocation=()'); header('Referrer-Policy: same-origin'); header('Cache-Control: no-store');
@@ -85,9 +85,10 @@ function installation(bool $poste): void {
             exiger($m === ($_POST['mdp2'] ?? ''), 'Les deux mots de passe sont différents.');
             migrer(); regler('centre', mb_substr($v['centre'], 0, 80)); regler('places', (string)$places);
             q("INSERT INTO people (nom,prenom,type,fonction,remarque) VALUES (?,?,'equipe','Administrateur','')", [$v['nom'], $v['prenom']]);
-            q('INSERT INTO users (nom,login,pass_hash,role_id,person_id) VALUES (?,?,?,1,?)', [mb_substr($v['prenom'] . ' ' . $v['nom'], 0, 120), $l, password_hash($m, PASSWORD_DEFAULT), (int)db()->lastInsertId()]);
+            $n = (int)db()->lastInsertId(); q("INSERT INTO passages (person_id,type,detail) VALUES (?,'arrivee','installation du logiciel')", [$n]);
+            q('INSERT INTO users (nom,login,pass_hash,role_id,person_id) VALUES (?,?,?,1,?)', [mb_substr($v['prenom'] . ' ' . $v['nom'], 0, 120), $l, password_hash($m, PASSWORD_DEFAULT), $n]);
             $u = q('SELECT * FROM users WHERE login=?', [$l])->fetch(); ouvrir_session($u); journal('A terminé l\'installation', $u);
-            message('Installation terminée. Tu es la personne n° 1 du camp. Enregistre les autres, puis crée leurs comptes.'); aller('?p=personnes');
+            message('Installation terminée. Tu es la personne n° 1 du camp. Enregistre les autres, puis crée leurs comptes.'); aller('?p=entrees');
         } catch (Refus $x) { message($x->getMessage(), true); }
     }
     $t = ''; foreach ($tests as $k => $ok) $t .= '<li><span>' . $k . '</span><span class="puce' . ($ok ? '' : ' rouge') . '">' . ($ok ? 'OK' : 'Problème') . '</span></li>';

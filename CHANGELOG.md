@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 1.2.0 (29/12/2026)
+
+- **Contrôle des entrées** : nouveau rôle et nouvel écran pour les arrivées, les gens à l'extérieur, les retours et les départs, avec signalement des retards
+- **Fiche d'arrivée** : numéro, groupe, emplacement, ancien métier, études et compétences
+- **Visite du médecin** : la personne est « En attente du médecin », il remplit la visite et décide (peut rester, isolement, ne reste pas). L'accueil voit la décision et la consigne, jamais la maladie
+- **Parcours** : l'historique complet de chaque personne, avec l'heure et qui l'a noté
+- **Postes** : poste conseillé d'après l'ancien métier ou les études, et liste de qui fait quoi
+- Quand une personne part pour de bon, son compte est désactivé
+
 ## 1.1.0 (29/12/2026)
 
 - **Comptes liés aux personnes** : on enregistre d'abord la personne dans le camp, puis on la choisit pour créer son compte

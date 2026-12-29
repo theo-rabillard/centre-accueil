@@ -6,19 +6,19 @@ function roles_donnables(array $moi): array { return array_filter(roles(), fn($r
 function nom_personne(array $p): string { return trim($p['prenom'] . ' ' . $p['nom']); }
 function choix_personne(): string {
     $g = ['equipe' => '', 'accueilli' => ''];
-    foreach (db()->query('SELECT p.* FROM people p LEFT JOIN users u ON u.person_id=p.id WHERE u.id IS NULL AND p.sortie IS NULL ORDER BY p.nom, p.prenom') as $p)
+    foreach (db()->query('SELECT p.* FROM people p LEFT JOIN users u ON u.person_id=p.id WHERE u.id IS NULL AND p.sortie IS NULL AND p.statut=\'admis\' ORDER BY p.nom, p.prenom') as $p)
         $g[$p['type'] === 'equipe' ? 'equipe' : 'accueilli'] .= '<option value="' . $p['id'] . '">' . e(nom_personne($p) . ' (n° ' . $p['id'] . ($p['fonction'] ? ', ' . $p['fonction'] : '') . ')') . '</option>';
-    return '<label class="champ"><span>Personne *</span><select name="person_id" required><option value="">Choisir…</option>' . ($g['equipe'] ? '<optgroup label="Équipe du camp">' . $g['equipe'] . '</optgroup>' : '') . ($g['accueilli'] ? '<optgroup label="Personnes accueillies">' . $g['accueilli'] . '</optgroup>' : '') . '</select><small>La personne doit d\'abord être enregistrée et présente au camp.</small></label>';
+    return '<label class="champ"><span>Personne *</span><select name="person_id" required><option value="">Choisir…</option>' . ($g['equipe'] ? '<optgroup label="Équipe du camp">' . $g['equipe'] . '</optgroup>' : '') . ($g['accueilli'] ? '<optgroup label="Personnes accueillies">' . $g['accueilli'] . '</optgroup>' : '') . '</select><small>La personne doit d\'abord être enregistrée, présente, et acceptée par le médecin.</small></label>';
 }
 function personne_pour_compte(): array {
-    $p = personne((int)($_POST['person_id'] ?? 0)); exiger($p['sortie'] === null, "Cette personne n'est plus au camp.");
+    $p = personne((int)($_POST['person_id'] ?? 0)); exiger($p['sortie'] === null, "Cette personne n'est plus au camp."); exiger($p['statut'] === 'admis', "Le médecin doit d'abord accepter cette personne.");
     exiger(!q('SELECT 1 FROM users WHERE person_id=?', [$p['id']])->fetch(), 'Cette personne a déjà un compte.'); return $p;
 }
 function ecran_comptes(array $moi): string {
     $don = roles_donnables($moi); $noms = array_map(fn($r) => $r['nom'], $don); $d = '';
-    $libre = (bool)db()->query('SELECT 1 FROM people p LEFT JOIN users u ON u.person_id=p.id WHERE u.id IS NULL AND p.sortie IS NULL LIMIT 1')->fetch();
+    $libre = (bool)db()->query('SELECT 1 FROM people p LEFT JOIN users u ON u.person_id=p.id WHERE u.id IS NULL AND p.sortie IS NULL AND p.statut=\'admis\' LIMIT 1')->fetch();
     $h = entete('Comptes', $libre ? bouton_dialogue('ajout', 'Créer un compte') : '');
-    if (!$libre) $h .= '<div class="message ligne"><span>Pour créer un compte, enregistre d\'abord la personne dans le camp.</span>' . (peut($moi, 'personnes.modifier') ? '<a class="bouton plein" href="?p=personnes">Aller aux personnes</a>' : '') . '</div>';
+    if (!$libre) $h .= '<div class="message ligne"><span>Pour créer un compte, enregistre d\'abord la personne dans le camp.</span>' . (peut($moi, 'entrees') ? '<a class="bouton plein" href="?p=arrivee">Enregistrer une personne</a>' : '') . '</div>';
     $h .= '<table><thead><tr><th>Personne</th><th>Identifiant</th><th>Rôle</th><th>État</th><th></th></tr></thead><tbody>';
     foreach (db()->query('SELECT u.*, r.nom role_nom, p.sortie FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN people p ON p.id=u.person_id ORDER BY u.actif DESC, u.nom') as $u) {
         $n = $u['id']; $soi = $n == $moi['id']; $gerable = isset($don[$u['role_id']]);
@@ -98,7 +98,7 @@ function actions_admin(string $a, array $moi, int $id): string {
             $nom = post('nom', 60); exiger($nom !== '', 'Le nom du rôle est obligatoire.');
             $l = array_values(array_intersect(array_keys(DROITS), (array)($_POST['droits'] ?? []))); exiger((bool)$l, 'Coche au moins un droit.');
             // Modifier ou lire un dossier suppose de pouvoir voir.
-            foreach (['personnes.modifier' => 'personnes.voir', 'medical' => 'personnes.voir', 'stock.modifier' => 'stock.voir', 'encyclo.modifier' => 'encyclo.voir', 'bord.ecrire' => 'bord.voir', 'missions.modifier' => 'missions.voir'] as $x => $y) if (in_array($x, $l, true) && !in_array($y, $l, true)) $l[] = $y;
+            foreach (['personnes.modifier' => 'personnes.voir', 'entrees' => 'personnes.voir', 'medical' => 'personnes.voir', 'stock.modifier' => 'stock.voir', 'encyclo.modifier' => 'encyclo.voir', 'bord.ecrire' => 'bord.voir', 'missions.modifier' => 'missions.voir'] as $x => $y) if (in_array($x, $l, true) && !in_array($y, $l, true)) $l[] = $y;
             exiger(!q('SELECT 1 FROM roles WHERE nom=? AND id<>?', [$nom, $id])->fetch(), 'Ce rôle existe déjà.');
             if ($a === 'role_ajout') q('INSERT INTO roles (nom,droits) VALUES (?,?)', [$nom, implode(',', $l)]);
             else { exiger((bool)q('SELECT 1 FROM roles WHERE id=? AND protege=0', [$id])->fetch(), 'Ce rôle est protégé.'); q('UPDATE roles SET nom=?, droits=? WHERE id=?', [$nom, implode(',', $l), $id]); }

@@ -3,7 +3,8 @@
 function agir(string $a, array $moi): string {
     // Droit demandé par chaque action ('' = toute personne connectée).
     $d = ['deconnexion' => '', 'mon_mdp' => '', 'confirmer' => '',
-        'personne_ajout' => 'personnes.modifier', 'personne_modif' => 'personnes.modifier', 'personne_sortie' => 'personnes.modifier', 'personne_retour' => 'personnes.modifier', 'note_ajout' => 'medical',
+        'personne_modif' => 'personnes.modifier', 'note_ajout' => 'medical', 'visite_enregistrer' => 'medical',
+        'personne_ajout' => 'entrees', 'personne_sortie' => 'entrees', 'personne_retour' => 'entrees', 'dehors_sortie' => 'entrees', 'dehors_retour' => 'entrees', 'visite_demander' => 'entrees', 'poste_donner' => 'entrees', 'poste_ajout' => 'entrees', 'poste_modif' => 'entrees',
         'stock_ajout' => 'stock.modifier', 'stock_modif' => 'stock.modifier', 'stock_mouvement' => 'stock.modifier', 'scan' => 'stock.modifier', 'stock_codes' => 'stock.modifier',
         'article_enregistrer' => 'encyclo.modifier', 'article_revenir' => 'encyclo.modifier', 'article_archiver' => 'encyclo.modifier', 'article_restaurer' => 'encyclo.modifier', 'image_ajout' => 'encyclo.modifier', 'image_suppr' => 'encyclo.modifier',
         'bord_ajout' => 'bord.ecrire', 'mission_enregistrer' => 'missions.modifier', 'compte_ajout' => 'comptes', 'compte_modif' => 'comptes', 'role_ajout' => 'roles', 'role_modif' => 'roles', 'role_suppr' => 'roles',
@@ -14,6 +15,7 @@ function agir(string $a, array $moi): string {
     }
     $id = (int)($_POST['id'] ?? 0);
     if (in_array($d, DROITS_ADMIN, true)) return actions_admin($a, $moi, $id);
+    if ($d === 'entrees') return actions_entrees($a, $moi, $id);
     if ($d === 'stock.modifier') return actions_stock($a, $moi, $id);
     if ($d === 'encyclo.modifier') return actions_encyclo($a, $moi, $id);
     if (in_array($d, ['bord.ecrire', 'missions.modifier'], true)) return actions_bord($a, $moi, $id);
@@ -29,29 +31,12 @@ function agir(string $a, array $moi): string {
             session_regenerate_id(true); $_SESSION['empreinte'] = hash('sha256', $h);
             journal('A changé son mot de passe'); message('Mot de passe changé.'); return '?p=profil';
 
-        case 'personne_ajout': case 'personne_modif':
-            $n = $_POST['naissance'] ?? ''; $n = is_string($n) && $n !== '' ? $n : null;
-            if ($n !== null) { $d = DateTime::createFromFormat('!Y-m-d', $n); exiger($d && $d->format('Y-m-d') === $n && $d <= new DateTime() && $d->format('Y') >= 1900, 'La date de naissance est incorrecte.'); }
-            $v = [post('nom', 120), post('prenom', 120), $n, post('telephone', 40), post('provenance'), post('famille', 120), post('emplacement', 80), post('remarque', 2000), isset(TYPES_PERSONNE[$_POST['type'] ?? '']) ? $_POST['type'] : 'accueilli', post('fonction', 80)];
-            exiger($v[0] !== '' && $v[1] !== '', 'Le nom et le prénom sont obligatoires. Mets « Inconnu » si besoin.');
-            if ($a === 'personne_ajout') {
-                q('INSERT INTO people (nom,prenom,naissance,telephone,provenance,famille,emplacement,remarque,type,fonction,cree_par) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [...$v, $moi['id']]);
-                $id = (int)db()->lastInsertId(); journal("A enregistré la personne n° $id"); message("Personne enregistrée, dossier n° $id.");
-            } else {
-                personne($id); q('UPDATE people SET nom=?,prenom=?,naissance=?,telephone=?,provenance=?,famille=?,emplacement=?,remarque=?,type=?,fonction=? WHERE id=?', [...$v, $id]);
-                q('UPDATE users SET nom=? WHERE person_id=?', [mb_substr(trim($v[1] . ' ' . $v[0]), 0, 120), $id]);
-                journal("A modifié la personne n° $id"); message('Fiche modifiée.');
-            }
-            return "?p=personne&id=$id";
-        case 'personne_sortie':
-            personne($id); $s = q('UPDATE people SET sortie=NOW(), destination=? WHERE id=? AND sortie IS NULL', [post('destination'), $id]);
-            exiger($s->rowCount() > 0, 'Cette personne est déjà sortie.');
-            journal("A noté la sortie de la personne n° $id"); message('Sortie enregistrée.'); return "?p=personne&id=$id";
-        case 'personne_retour':
-            personne($id); $s = q("UPDATE people SET sortie=NULL, destination='' WHERE id=? AND sortie IS NOT NULL", [$id]);
-            exiger($s->rowCount() > 0, 'Cette personne est déjà présente.');
-            journal("A noté le retour de la personne n° $id"); message('La personne est de nouveau présente.'); return "?p=personne&id=$id";
-
+        case 'personne_modif':
+            $p = personne($id); $v = lire_personne(); db()->beginTransaction();
+            q('UPDATE people SET nom=?,prenom=?,naissance=?,telephone=?,provenance=?,famille=?,emplacement=?,remarque=?,type=?,fonction=?,matricule=?,ancien_poste=?,etudes=?,competences=? WHERE id=?', [...$v, $id]);
+            q('UPDATE users SET nom=? WHERE person_id=?', [mb_substr(trim($v[1] . ' ' . $v[0]), 0, 120), $id]); if ($p['emplacement'] !== $v[6]) passage($id, 'emplacement', $v[6] ?: 'aucun', $moi);
+            db()->commit(); journal("A modifié la personne n° $id"); message('Fiche modifiée.'); return "?p=personne&id=$id";
+        case 'visite_enregistrer': return enregistrer_visite($moi, $id);
         case 'note_ajout':
             personne($id); $c = post('contenu', 8000); exiger($c !== '', 'La note est vide.');
             $t = in_array($_POST['type'] ?? '', TYPES_NOTE, true) ? $_POST['type'] : TYPES_NOTE[0];
@@ -60,6 +45,13 @@ function agir(string $a, array $moi): string {
 
     }
     return '?';
+}
+// Lit et vérifie les champs d'une fiche, dans l'ordre des colonnes utilisées par personne_ajout et personne_modif.
+function lire_personne(): array {
+    $n = post('naissance') ?: null;
+    if ($n !== null) { $d = DateTime::createFromFormat('!Y-m-d', $n); exiger($d && $d->format('Y-m-d') === $n && $d <= new DateTime() && $d->format('Y') >= 1900, 'La date de naissance est incorrecte.'); }
+    $nom = post('nom', 120); $prenom = post('prenom', 120); exiger($nom !== '' && $prenom !== '', 'Le nom et le prénom sont obligatoires. Mets « Inconnu » si besoin.');
+    return [$nom, $prenom, $n, post('telephone', 40), post('provenance'), post('famille', 120), post('emplacement', 80), post('remarque', 2000), isset(TYPES_PERSONNE[post('type')]) ? post('type') : 'accueilli', post('fonction', 80), post('matricule', 60), post('ancien_poste'), post('etudes'), post('competences', 300)];
 }
 const TYPES_NOTE = ['Examen', 'Soin', 'Traitement', 'Allergie', 'Orientation'];
 function entier(string $k): int {

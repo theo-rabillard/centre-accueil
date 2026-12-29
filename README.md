@@ -31,7 +31,9 @@ Les données sont sauvegardées avant chaque mise à jour.
 
 ## Ce qu'il fait
 
-- **Personnes** : arrivées, sorties, familles, lits, équipe du camp
+- **Contrôle des entrées** : arrivées, sorties à l'extérieur, retours, départs, et parcours complet de chaque personne
+- **Visite médicale à l'arrivée** : le médecin décide, l'accueil voit la décision mais pas la maladie
+- **Postes** : conseil d'après l'ancien métier, et qui fait quoi
 - **Dossiers médicaux** chiffrés, réservés au rôle Médecin (l'administrateur ne les voit pas)
 - **Stock** : scan de codes-barres et QR codes (douchette USB ou caméra), étiquettes, alertes
 - **Encyclopédie** du camp : articles, recherche, liens `[[Titre]]`, images, historique
@@ -64,7 +66,7 @@ Garde une copie de `config.json` (Windows) ou `.env` (Linux) : sans la clé qu'i
 2. Change le numéro dans `app/VERSION` et ajoute les nouveautés dans `CHANGELOG.md`.
 3. Envoie sur `main`. GitHub fabrique les installateurs, les essaie sous Windows et Linux, puis publie la version si tout est bon.
 
-Un changement de tables se fait dans un nouveau fichier `app/migrations/003_nom.sql`. Ne modifie jamais un fichier déjà publié.
+Un changement de tables se fait dans un nouveau fichier `app/migrations/004_nom.sql`. Ne modifie jamais un fichier déjà publié.
 
 ## Organisation
 

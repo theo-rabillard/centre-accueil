@@ -52,10 +52,10 @@ if mode == 'installer':
     p.envoyer('', 'installer', centre='Centre d\'essai', places='50', prenom='Alex', nom='Admin', login='admin', mdp=MDP, mdp2=MDP); verif('Installation terminée' in p.message(), 'installation', p)
     p.lire('?p=comptes'); verif('enregistre d\'abord la personne' in html.unescape(p.page), 'pas de compte sans personne enregistrée', p)
     for i, (r, role) in enumerate((('accueil', 3), ('stock', 4), ('medecin', 5)), 2):
-        p.envoyer('?p=personnes', 'personne_ajout', type='equipe', fonction=r, prenom='Agent', nom=r); verif(f'n° {i}' in p.message(), f'personne {r} enregistrée', p)
+        p.envoyer('?p=arrivee', 'personne_ajout', type='equipe', fonction=r, prenom='Agent', nom=r); verif(f'n° {i}' in p.message(), f'personne {r} enregistrée', p)
         p.envoyer('?p=comptes', 'compte_ajout', person_id=i, login=r + '1', role_id=role, mdp=MDP); verif(p.message() == 'Compte créé.', 'compte ' + r, p)
         p.envoyer('?p=comptes', 'compte_ajout', person_id=i, login=r + '2', role_id=role, mdp=MDP); verif('déjà un compte' in p.message(), 'un seul compte par personne', p)
-    a = entrer(url, 'accueil1'); a.envoyer('?p=personnes', 'personne_ajout', nom='Test', prenom='Jeanne', naissance='1990-05-04', emplacement='Lit 12'); verif('dossier n° 5' in a.message(), 'personne enregistrée', a)
+    a = entrer(url, 'accueil1'); a.envoyer('?p=arrivee', 'personne_ajout', nom='Test', prenom='Jeanne', naissance='1990-05-04', emplacement='Lit 12'); verif('dossier n° 5' in a.message(), 'personne enregistrée', a)
     a.lire('?p=personne&id=5'); verif('Dossier médical' not in a.page, "l'accueil ne voit pas le médical")
     a.lire('?p=comptes'); verif(a.code == 403, "l'accueil ne voit pas les comptes")
     s = entrer(url, 'stock1'); s.envoyer('?p=stock', 'stock_ajout', nom='Couvertures', unite='pièces', seuil='10', quantite='12')
@@ -67,7 +67,7 @@ if mode == 'installer':
     # Rôles
     p.envoyer('?p=roles', 'role_ajout', nom='Chef des comptes', **{'droits[]': ['comptes', 'bord.ecrire']}); verif('Rôle enregistré' in p.message(), 'rôle créé', p)
     rid = re.findall(r'<option value="(\d+)">Chef des comptes', p.lire('?p=comptes') )[0]
-    p.envoyer('?p=personnes', 'personne_ajout', type='equipe', prenom='Agent', nom='comptes'); p.envoyer('?p=comptes', 'compte_ajout', person_id=6, login='comptes1', role_id=rid, mdp=MDP); verif(p.message() == 'Compte créé.', 'compte avec le nouveau rôle', p)
+    p.envoyer('?p=arrivee', 'personne_ajout', type='equipe', prenom='Agent', nom='comptes'); p.envoyer('?p=comptes', 'compte_ajout', person_id=6, login='comptes1', role_id=rid, mdp=MDP); verif(p.message() == 'Compte créé.', 'compte avec le nouveau rôle', p)
     k = entrer(url, 'comptes1'); k.envoyer('?p=comptes', 'compte_ajout', person_id=5, login='pirate', role_id=1, mdp=MDP); verif('ne peux pas donner' in k.message(), 'sans les droits, impossible de créer un administrateur', k)
     k.lire('?p=securite'); verif(k.code == 403, 'sécurité interdite sans le droit')
     # Scan
@@ -89,13 +89,33 @@ if mode == 'installer':
     a.envoyer('?p=bord', 'bord_ajout', titre='Orage', niveau='urgent', texte='Tentes à vérifier'); verif('Orage' in a.page, 'journal de bord', a)
     p.envoyer('?p=mission-ecrire', 'mission_enregistrer', id='0', titre='Chercher de l\'eau', lieu='Rivière', statut='encours', depart='2026-12-29T08:00', retour='2026-12-29T07:00', objectif='100 litres', deroule='', bilan='', **{'membres[]': ['1', '4']}); verif('avant le départ' in p.message() and '100 litres' in p.page, 'dates impossibles refusées sans perdre le texte', p)
     p.envoyer('?p=mission-ecrire', 'mission_enregistrer', id='0', titre='Chercher de l\'eau', lieu='Rivière', statut='encours', depart='2026-12-29T08:00', retour='', objectif='100 litres', deroule='', bilan='', **{'membres[]': ['1', '4']}); verif('Alex Admin' in p.page and '100 litres' in p.page, 'rapport de mission', p)
+    # Contrôle des entrées : arrivée, attente, visite, décision, poste, sortie, retour, départ
+    p.envoyer('?p=arrivee', 'personne_ajout', nom='Durand', prenom='Marc', naissance='1985-02-03', matricule='B-77', famille='Convoi 3', emplacement='Tente 4', telephone='0600000000', ancien_poste='Ancien militaire', etudes='Bac', visite='on')
+    verif('en attente du médecin' in p.message() and 'n° 7' in p.message(), 'arrivée en attente du médecin', p)
+    p.envoyer('?p=comptes', 'compte_ajout', person_id=7, login='marc', role_id=3, mdp=MDP); verif('médecin' in p.message(), 'pas de compte avant la visite', p)
+    a.envoyer('?p=personne&id=7', 'dehors_sortie', id='7', ou='Forêt'); verif('ne peut pas sortir' in a.message(), 'pas de sortie avant la visite', a)
+    m.lire('?p=visites'); verif('Marc Durand' in m.page, 'le médecin voit la file', m); a.lire('?p=visite&id=7'); verif(a.code == 403, "l'accueil n'ouvre pas la visite")
+    m.envoyer('?p=visite&id=7', 'visite_enregistrer', id='7', symptomes='Toux secrète', douleur='4', temperature='38.5', decision='isolement', consigne='Tente à part')
+    m.lire('?p=personne&id=7'); verif('Toux secrète' in m.page and '38.5' in m.page, 'visite dans le dossier médical', m)
+    a.lire('?p=personne&id=7'); verif('En isolement' in a.page and 'Tente à part' in a.page and 'Toux' not in a.page and '38.5' not in a.page, "l'accueil voit la décision mais pas la maladie", a)
+    m.envoyer('?p=visite&id=7', 'visite_enregistrer', id='7', observations='Guéri', decision='admis', consigne='')
+    a.lire('?p=personne&id=7'); verif('Poste conseillé : <b>Sécurité' in a.page, 'ancien militaire : sécurité conseillée', a)
+    a.envoyer('?p=personne&id=7', 'poste_donner', id='7', poste_id='1'); a.lire('?p=postes'); verif('Marc Durand' in a.page, 'poste donné', a)
+    p.envoyer('?p=arrivee', 'personne_ajout', nom='Durand', prenom='Lou', naissance='2016-01-01', ancien_poste='militaire'); verif('Poste conseillé' not in p.page, 'pas de poste conseillé pour un enfant', p)
+    a.envoyer('?p=personne&id=7', 'dehors_sortie', id='7', ou='Forêt', retour_prevu='2020-01-01T10:00'); verif('déjà passée' in a.message(), 'retour prévu dans le passé refusé', a)
+    a.envoyer('?p=personne&id=7', 'dehors_sortie', id='7', ou='Forêt', retour_prevu='2099-01-01T10:00'); verif('Marc' in a.page and 'Forêt' in a.page, "sortie à l'extérieur", a)
+    a.envoyer('?p=personne&id=7', 'dehors_retour', id='7', detail='RAS', visite='on'); verif('attente du médecin' in a.message(), 'retour avec visite', a)
+    m.envoyer('?p=visite&id=7', 'visite_enregistrer', id='7', decision='refuse', consigne='Hôpital de secteur'); a.lire('?p=entrees&f=refus'); verif('Marc' in a.page, 'à faire partir', a)
+    a.envoyer('?p=personne&id=7', 'personne_sortie', id='7', destination='Hôpital'); a.lire('?p=personne&id=7'); verif(all(t in a.page for t in ('Arrivée', 'Isolement', 'Forêt', 'Retour', 'Départ')), 'parcours complet', a)
+    a.envoyer('?p=personne&id=6', 'personne_sortie', id='6', destination=''); verif('compte est désactivé' in a.message(), 'départ : compte désactivé', a); k.lire('?p=comptes'); verif('Se connecter' in k.page, 'la personne partie est déconnectée', k)
+    s.lire('?p=entrees'); verif(s.code == 403, 'le stock ne gère pas les entrées')
     donnees(url)
 elif mode == 'verifier':
     attendre(url); a = entrer(url, 'admin'); a.lire('?p=reglages'); verif(f'Version installée : <b>{sys.argv[3]}</b>' in a.page, 'version ' + sys.argv[3], a); donnees(url)
 elif mode == 'ancien-compte': # après une mise à jour depuis la 1.0.1
     attendre(url); a = entrer(url, 'admin'); a.lire('?p=reglages'); verif(f'Version installée : <b>{sys.argv[3]}</b>' in a.page, 'version ' + sys.argv[3], a); donnees(url, 1)
     a.lire('?p=comptes'); verif('À relier à une personne' in a.page and 'Gestionnaire de stock' in a.page, 'anciens comptes repris', a)
-    a.envoyer('?p=personnes', 'personne_ajout', type='equipe', prenom='Alex', nom='Admin'); a.envoyer('?p=comptes', 'compte_modif', id='1', person_id='2'); verif('Alex Admin' in a.page and 'Compte modifié' in a.message(), 'ancien compte relié', a)
+    a.envoyer('?p=arrivee', 'personne_ajout', type='equipe', prenom='Alex', nom='Admin'); a.envoyer('?p=comptes', 'compte_modif', id='1', person_id='2'); verif('Alex Admin' in a.page and 'Compte modifié' in a.message(), 'ancien compte relié', a)
 elif mode == 'reseau': # ouvre au réseau (Windows) ou utilise l'adresse donnée (Linux)
     attendre(url); a = entrer(url, 'admin')
     if len(sys.argv) > 3: lan = sys.argv[3]
