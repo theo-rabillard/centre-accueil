@@ -92,7 +92,7 @@ if mode == 'installer':
     p = attendre(url); verif('Bienvenue' in p.page, "assistant d'installation", p)
     p.envoyer('', 'installer', centre='Centre d\'essai', places='50', prenom='Alex', nom='Admin', mdp=MDP, mdp2=MDP); verif('Installation terminée' in p.message() and 'alex.admin' in p.message(), 'installation, identifiant prenom.nom', p)
     p.lire('?p=comptes'); verif('oblige à activer' in p.page, 'rien sans double vérification', p); p.envoyer('?p=profil', 'personne_ajout', nom='x', prenom='y'); verif('ne permet pas' in p.message(), 'aucune action sans double vérification', p); p.envoyer('?p=profil', 'a2f_preparer'); p.envoyer('?p=profil', 'a2f_activer', code='000000'); verif("n&#039;est pas bon" in p.page, 'mauvais code refusé', p); sec = activer_2fa(p, 'admin')
-    p.lire('?p=appareils'); verif('Cet appareil' in p.page, "premier administrateur accepté sur l'ordinateur", p); OUVERTS[(hote(url), 'admin')] = p
+    p.lire('?p=appareils'); verif('Appareils acceptés' not in p.page, 'validation des appareils désactivée par défaut', p); p.envoyer('?p=appareils', 'appareil_regle', actif='1', ip_fixe='1'); verif('Cet appareil' in p.page, "premier administrateur accepté sur l'ordinateur", p); OUVERTS[(hote(url), 'admin')] = p
     for k in p.pot:
         if k.name == 'centre_appareil': ETAT['appareil'][hote(url) + '|admin'] = k.value
     garder()
@@ -207,8 +207,9 @@ if mode == 'installer':
     # Double vérification
     m.envoyer('?p=profil', 'a2f_retirer', mdp=MDP); verif('obligatoire' in m.message(), 'le médecin ne peut pas la retirer', m); p.envoyer('?p=securite', 'secu_regles', inactivite='30', essais='5', mdp_min='10'); verif('Règles enregistrées' in p.message(), 'règles', p)
     n = Poste(url); n.envoyer('', 'connexion', login='alex.admin', mdp=MDP); verif('Double vérification' in n.page and 'Mon compte' not in n.page, 'code demandé après le mot de passe', n); n.lire('?p=comptes'); verif('Double vérification' in n.page, 'rien de visible sans le code', n)
-    c0 = code('admin'); n.envoyer('', 'code', code=c0); verif('En attente de validation' in n.page, "l'admin aussi : deuxième appareil en attente", n); n = Poste(url); n.envoyer('', 'connexion', login='alex.admin', mdp=MDP); n.envoyer('', 'code', code=c0); verif('déjà utilisé' in n.message(), 'le même code ne marche pas deux fois', n); n.envoyer('', 'code', code=sec[0].lower()); verif('Mon compte' in n.page, 'code de secours', n)
+    c0 = code('admin'); n.envoyer('', 'code', code=c0); verif('Bonjour' in n.page, "l'admin n'attend pas sur l'ordinateur du logiciel, même avec un autre navigateur", n); n = Poste(url); n.envoyer('', 'connexion', login='alex.admin', mdp=MDP); n.envoyer('', 'code', code=c0); verif('déjà utilisé' in n.message(), 'le même code ne marche pas deux fois', n); n.envoyer('', 'code', code=sec[0].lower()); verif('Mon compte' in n.page, 'code de secours', n)
     n = Poste(url); n.envoyer('', 'connexion', login='alex.admin', mdp=MDP); n.envoyer('', 'code', code=sec[0]); verif('incorrect' in n.message(), 'code de secours utilisable une seule fois', n); p.lire('?p=comptes'); verif('agent.stock' in p.page, "l'appareil accepté marche toujours", p)
+    p.envoyer('?p=appareils', 'appareil_regle', ip_fixe='1'); m = entrer(url, 'medecin1', neuf=True); m.lire('?p=soins'); verif('À donner' in m.page, 'validation coupée : le médecin entre directement', m)
     # Identifiants prenom.nom, homonyme et compte relié à une nouvelle fiche
     p.envoyer('?p=arrivee', 'personne_ajout', type='equipe', prenom='Agent', nom='Stock'); i = re.search(r'dossier n° (\d+)', p.message())[1]; p.envoyer('?p=comptes', 'compte_ajout', person_id=i, role_id='4', mdp=MDP); verif('agent.stock2' in p.message(), 'homonyme : numéro ajouté', p); u = re.search(r'agent\.stock2 ».*?name="id" value="(\d+)"', p.page, re.S)[1]
     p.envoyer('?p=comptes', 'compte_relier', id=u, person_id='', prenom='Zoé', nom="D'Ampère Léa"); verif('zoe.d-ampere-lea' in p.message(), 'relié à une nouvelle fiche', p); n = Poste(url); n.envoyer('', 'connexion', login='agent.stock2', mdp=MDP); verif('Mon compte' in n.page and 'zoe.d-ampere-lea' in n.message(), 'ancien identifiant accepté', n)
@@ -249,7 +250,7 @@ elif mode == 'admin-rouverte':
     a.envoyer('?p=securite', 'secu_deconnecter'); verif('Tout le monde est déconnecté' in a.message(), 'déconnexion générale', a)
     if 'name="reseau"' in a.page: a.envoyer('?p=securite', 'secu_reseau', reseau='0'); calme(url, a); verif('https://' not in a.page, 'réseau refermé', a)
 elif mode == 'secours': # après « Accès de secours admin » : tout est à refaire sur l'ordinateur
-    attendre(url); a = Poste(url); a.envoyer('', 'connexion', login='alex.admin', mdp=MDP); a.lire('?p=comptes'); verif('oblige à activer' in a.page, 'double vérification remise à zéro', a); a = entrer(url, 'admin', neuf=True); a.lire('?p=appareils'); verif('Cet appareil' in a.page, "l'administrateur retrouve son accès", a)
+    attendre(url); a = Poste(url); a.envoyer('', 'connexion', login='alex.admin', mdp=MDP); a.lire('?p=comptes'); verif('oblige à activer' in a.page, 'double vérification remise à zéro', a); a = entrer(url, 'admin', neuf=True); a.lire('?p=appareils'); verif('Validation des appareils' in a.page, "l'administrateur retrouve son accès", a)
 elif mode == 'maj':
     voulue, echec = sys.argv[3], 'echec' in sys.argv; attendre(url); a = entrer(url, 'admin')
     a.lire('?p=reglages'); avant = re.search(r'Version installée : <b>([\d.]+)', a.page)[1]

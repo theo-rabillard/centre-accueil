@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 1.5.2 (29/12/2026)
+
+- **Validation des appareils désactivée** : le mot de passe et le code du téléphone suffisent, sur n'importe quel appareil. Elle peut être réactivée dans **Admin → Appareils**
+- Quand elle est activée, un administrateur système n'attend plus jamais sur l'ordinateur du logiciel, même en changeant de navigateur
+
 ## 1.5.1 (29/12/2026)
 
 - **Administrer depuis un autre PC** : un administrateur système garde l'ordinateur du logiciel et un autre appareil en même temps

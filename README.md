@@ -57,7 +57,7 @@ Au départ, le logiciel s'ouvre seulement sur l'ordinateur où il est installé.
 
 La zone admin reste bloquée depuis le réseau, sauf si tu choisis le contraire. Si tu l'as fermée partout, rouvre-la depuis l'ordinateur : raccourci **Rouvrir la zone admin** (Windows) ou `rouvrir-admin.sh` (Linux).
 
-**Administrateurs et médecins** : la double vérification est obligatoire, et chacun n'entre que depuis un seul appareil, accepté dans **Admin → Appareils**. Un administrateur système garde en plus l'ordinateur du logiciel : le bouton **Autoriser un autre PC** ouvre l'accès et affiche l'adresse. Le premier administrateur est accepté directement sur l'ordinateur du logiciel. Téléphone ou appareil perdu, et aucun autre administrateur ? Utilise le raccourci **Accès de secours admin** (Windows) ou `secours-admin.sh` (Linux), puis connecte-toi sur cet ordinateur.
+**Administrateurs et médecins** : la double vérification est obligatoire. Tu peux en plus exiger qu'un administrateur accepte chaque appareil, dans **Admin → Appareils**. C'est là aussi que le bouton **Autoriser un autre PC** ouvre l'accès au réseau et affiche l'adresse. Téléphone perdu, et aucun autre administrateur ? Utilise le raccourci **Accès de secours admin** (Windows) ou `secours-admin.sh` (Linux), puis connecte-toi sur cet ordinateur.
 
 ## Où sont mes données ?
 

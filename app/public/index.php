@@ -29,7 +29,7 @@ try {
     // Administrateurs et médecins : double vérification, puis appareil validé. Avant ça, aucun droit.
     $bloque = null; $app = null;
     if (a2f_demandee($moi)) $bloque = 'a2f';
-    elseif ($moi['sensible']) { $app = appareil($moi); if ($app['statut'] !== 'ok') $bloque = 'appareil'; }
+    elseif ($moi['sensible'] && appareils_actifs()) { $app = appareil($moi); if ($app['statut'] !== 'ok') $bloque = 'appareil'; }
     if ($bloque) $moi['droits'] = [];
 
     if ($poste) {
