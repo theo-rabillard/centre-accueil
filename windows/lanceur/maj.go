@@ -132,6 +132,7 @@ func installer(pret func()) error {
 		return errors.New("le fichier téléchargé est abîmé")
 	}
 	pret()
+	time.Sleep(2 * time.Second) // laisse s'afficher la page « Mise à jour en cours »
 	c := exec.Command(p, "/S", "/MAJ")
 	c.Dir = chemin("maj")
 	if err := c.Start(); err != nil {

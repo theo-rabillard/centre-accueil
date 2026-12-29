@@ -105,7 +105,7 @@ jobs:
           Start-Process "$env:ProgramData\CentreAccueil\programme\CentreAccueil.exe"
           $v = (Get-Content app\VERSION).Trim()
           python ancien.py installer http://localhost:8080; Verifier 'ancienne version'
-          python ancien.py maj http://localhost:8080 $v; Verifier 'mise a jour'
+          python tests\essai.py maj http://localhost:8080 $v; Verifier 'mise a jour'
           $mode = if ('${{ matrix.ancienne }}' -eq '1.0.1') { 'ancien-compte' } else { 'verifier' }
           python tests\essai.py $mode http://localhost:8080 $v; Verifier 'donnees reprises'
       - if: always()

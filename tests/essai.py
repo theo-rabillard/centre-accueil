@@ -4,7 +4,7 @@
   essai.py verifier URL VERSION     la version est bonne et les données sont toujours là
   essai.py maj URL VERSION [echec]  clique sur « Mettre à jour » puis attend la nouvelle version (ou le retour arrière)
 """
-import base64, hashlib, hmac, html, http.cookiejar, json, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, hmac, html, http.client, http.cookiejar, json, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request
 sys.stdout.reconfigure(encoding='utf-8')
 MDP = 'essai-motdepasse'
 
@@ -181,14 +181,15 @@ elif mode == 'maj':
     voulue, echec = sys.argv[3], 'echec' in sys.argv; attendre(url); a = entrer(url, 'admin')
     a.lire('?p=reglages'); avant = re.search(r'Version installée : <b>([\d.]+)', a.page)[1]
     a.envoyer('?p=reglages', 'maj_verifier'); verif(f'La version {voulue} est disponible' in a.message(), 'nouvelle version trouvée', a)
-    a.envoyer('?p=reglages', 'maj_installer'); verif('Mise à jour en cours' in a.page, 'mise à jour lancée', a)
+    try: a.envoyer('?p=reglages', 'maj_installer'); verif('Mise à jour en cours' in a.page, 'mise à jour lancée', a)
+    except (OSError, http.client.HTTPException): print('Page coupée par la mise à jour (téléchargement instantané pendant les essais)') # versions 1.0.1 à 1.2.0
     t = time.time(); e = {}
     while time.time() - t < 420:
         time.sleep(2)
         try: e = json.loads(a.lire('?p=maj-etat'))
-        except (OSError, ValueError): continue
+        except (OSError, ValueError, http.client.HTTPException): continue
         if e['version'] == voulue or e['erreur']: break
     print(e, round(time.time() - t), 's')
     if echec: verif(e.get('version') == avant and 'remises en place' in e.get('erreur', ''), 'mise à jour ratée : retour à la version ' + avant, a)
     else: verif(e.get('version') == voulue and not e['erreur'], 'mis à jour en ' + voulue, a)
-    donnees(url)
+    donnees(url, 1 if avant == '1.0.1' else 5)
