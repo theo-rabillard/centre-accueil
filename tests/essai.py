@@ -40,9 +40,9 @@ def code(login): # un code ne sert qu'une fois : attend le suivant si besoin
         for k in (0, 1):
             if n + k > d: ETAT['dernier'][login] = n + k; garder(); return totp(ETAT['totp'][login], k)
         time.sleep(1)
-def hote(url): return re.sub(r'^https?://|/$', '', url)
+def hote(url): return url.rstrip('/') # avec http ou https : ce sont deux connexions différentes
 def cookie(p, nom, valeur):
-    h = hote(p.url).split(':')[0]; h = h if '.' in h else h + '.local'
+    h = urllib.parse.urlsplit(p.url).hostname; h = h if '.' in h else h + '.local'
     p.pot.set_cookie(http.cookiejar.Cookie(0, nom, valeur, None, False, h, False, False, '/', True, p.url.startswith('https'), None, False, None, None, {}))
 def activer_2fa(p, login):
     p.envoyer('?p=profil', 'a2f_preparer'); ETAT['totp'][login] = re.search(r'secret=([A-Z2-7]+)', p.page)[1]; ETAT['dernier'][login] = 0
