@@ -8,7 +8,26 @@ on:
 permissions:
   contents: read
 jobs:
+  # Sur main : si le même code a déjà réussi tous les essais sur sa branche version-X, on reprend ses fichiers sans rien refaire.
+  deja-essaye:
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, actions: read }
+    outputs: { essai: "${{ steps.cherche.outputs.essai }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: cherche
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V="$(cat app/VERSION)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/version.yml/runs?branch=version-$V&status=success&event=push" --jq '.workflow_runs[]|"\(.id) \(.head_sha)"' > essais.txt
+          while read -r I C; do
+            if git cat-file -e "$C" 2>/dev/null && git diff --quiet "$C" HEAD -- . ':!.github'; then echo "Déjà essayé : $I"; echo "essai=$I" >> "$GITHUB_OUTPUT"; break; fi
+          done < essais.txt
   fabriquer:
+    needs: deja-essaye
+    if: needs.deja-essaye.outputs.essai == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -147,14 +166,17 @@ jobs:
         run: cd ~/centre-accueil && docker compose logs --tail 80
 
   publier:
-    needs: [fabriquer, essai-windows, essai-anciennes-versions, essai-linux]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [deja-essaye, fabriquer, essai-windows, essai-anciennes-versions, essai-linux]
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.deja-essaye.outputs.essai != '' ||
+      (needs.essai-windows.result == 'success' && needs.essai-anciennes-versions.result == 'success' && needs.essai-linux.result == 'success'))
     runs-on: ubuntu-24.04
-    permissions: { contents: write }
+    permissions: { contents: write, actions: read }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: installateurs, path: dist }
+        with: { name: installateurs, path: dist, run-id: "${{ needs.deja-essaye.outputs.essai || github.run_id }}", github-token: "${{ github.token }}" }
+      - run: cd dist && sha256sum -c SHA256SUMS && test "$(cat VERSION)" = "$(cat ../app/VERSION)"
       - name: Publier si la version est nouvelle
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
