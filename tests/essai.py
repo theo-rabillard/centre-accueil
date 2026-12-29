@@ -124,7 +124,8 @@ if mode == 'installer':
     # Soins
     m.envoyer('?p=dossier&id=5', 'dossier_enregistrer', id='5', groupe='O+', allergies='Arachide'); m.envoyer('?p=dossier&id=5', 'constantes_ajout', id='5', temperature='37,2', tension='12/8'); m.envoyer('?p=dossier&id=5', 'constantes_ajout', id='5', temperature='38.4', pouls='88'); verif('Arachide' in m.page and '<polyline' in m.page and '38,4' in m.page, 'dossier et courbes', m)
     m.envoyer('?p=dossier&id=5', 'constantes_ajout', id='5', temperature='384'); verif('incorrecte' in m.message(), 'mesure impossible refusée', m)
-    h = time.strftime('%H:%M', time.localtime(time.time() + 1500)); m.envoyer('?p=dossier&id=5', 'traitement_ajout', id='5', nom='Paracétamol', dose='selon le médecin', heures=h, debut=time.strftime('%Y-%m-%d')); m.lire('?p=soins')
+    # L'heure du logiciel (Paris), lue dans la page : l'ordinateur d'essai peut être dans un autre fuseau
+    m.lire('?p=dossier&id=5'); ici = time.mktime(time.strptime(re.search(r'12/8 le (\d\d/\d\d/\d{4} \d\d:\d\d)', m.page)[1], '%d/%m/%Y %H:%M')); h = time.strftime('%H:%M', time.localtime(ici + 1500)); m.envoyer('?p=dossier&id=5', 'traitement_ajout', id='5', nom='Paracétamol', dose='selon le médecin', heures=h, debut=time.strftime('%Y-%m-%d', time.localtime(ici))); m.lire('?p=soins')
     x = re.search(r'name="id" value="(\d+)"><input type="hidden" name="prevu" value="([^"]+)"', m.page)
     if x: m.envoyer('?p=soins', 'prise', id=x[1], prevu=x[2], donne='1', retour='soins'); verif('donnée' in m.message() and 'Paracétamol' not in m.page, 'prise notée', m)
     else: verif(h < '00:25', 'prise prévue', m)
