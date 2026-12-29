@@ -75,6 +75,13 @@ func main() {
 		arreter()
 		return
 	}
+	if mode == "--ouvrir-admin" { // lu par le logiciel à la prochaine page ouverte
+		if err := os.WriteFile(chemin("maj", "ouvrir-admin"), []byte("1"), 0o600); err != nil {
+			alerte("La zone admin n'a pas pu être rouverte.\n\n" + err.Error())
+			return
+		}
+		mode = ""
+	}
 	_ = os.MkdirAll(chemin("journaux", "sessions"), 0o700)
 	_ = os.MkdirAll(chemin("maj"), 0o700)
 	if f, e := journal("lanceur.log"); e == nil {
@@ -222,33 +229,56 @@ func lancer(mode string) error {
 	if err != nil {
 		return err
 	}
-	caddy := fmt.Sprintf("{\n\tadmin off\n\tauto_https off\n\tpersist_config off\n\tstorage file_system %q\n\tfrankenphp\n}\nhttp://localhost:%d, http://127.0.0.1:%d {\n\tbind 127.0.0.1 ::1\n\troot * %q\n\tphp_server\n}\n",
-		filepath.ToSlash(chemin("journaux", "caddy")), port, port, filepath.ToSlash(filepath.Join(prog, "app", "public")))
-	if err := os.WriteFile(chemin("journaux", "Caddyfile"), []byte(caddy), 0o600); err != nil {
+	var site *exec.Cmd
+	var finSite chan error
+	var ipsActuelles []string
+	fermerSite := func() {
+		if site != nil {
+			site.Process.Kill()
+			<-finSite
+			site = nil
+		}
+	}
+	defer fermerSite()
+	// (Re)démarre le site. S'il ne marche pas sur le réseau, il reste au moins sur cet ordinateur.
+	demarrerSite := func(reseau bool) error {
+		fermerSite()
+		var ips []string
+		etat := etatReseau{Adresses: []string{}}
+		if reseau {
+			if ips = adressesLocales(); len(ips) == 0 {
+				etat.Erreur = "Cet ordinateur n'est relié à aucun réseau local pour le moment."
+			}
+		}
+		ipsActuelles = ips
+		for {
+			urls, err := ecrireCaddyfile(port, ips)
+			if err == nil {
+				site = exec.Command(filepath.Join(prog, "php", "frankenphp.exe"), "run", "--adapter", "caddyfile", "--config", chemin("journaux", "Caddyfile"))
+				site.Env = env
+				if finSite, err = demarrer(site, "site.log"); err != nil {
+					site = nil
+				} else if err = sitePret(port); err == nil {
+					etat.Actif = reseau && etat.Erreur == ""
+					etat.Adresses = append(etat.Adresses, urls...)
+					etat.ecrire()
+					return nil
+				}
+				fermerSite()
+			}
+			if len(ips) == 0 {
+				return fmt.Errorf("Le site ne démarre pas : %w", err)
+			}
+			log.Print("Reseau local : ", err)
+			etat.Erreur = "Le logiciel n'a pas pu s'ouvrir sur le réseau local. Il reste ouvert sur cet ordinateur."
+			ips = nil
+		}
+	}
+	reseau := reseauVoulu()
+	if err := demarrerSite(reseau); err != nil {
 		return err
 	}
-	site := exec.Command(filepath.Join(prog, "php", "frankenphp.exe"), "run", "--adapter", "caddyfile", "--config", chemin("journaux", "Caddyfile"))
-	site.Env = env
-	finSite, err := demarrer(site, "site.log")
-	if err != nil {
-		return fmt.Errorf("Le site ne démarre pas : %w", err)
-	}
-	defer site.Process.Kill()
 	url := fmt.Sprintf("http://localhost:%d/", port)
-	c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}}
-	pret := false
-	for i := 0; i < 60 && !pret; i++ {
-		if r, e := c.Get(fmt.Sprintf("http://127.0.0.1:%d/", port)); e == nil {
-			r.Body.Close()
-			pret = r.StatusCode == 200
-		}
-		if !pret {
-			time.Sleep(500 * time.Millisecond)
-		}
-	}
-	if !pret {
-		return errors.New("Le site ne répond pas.")
-	}
 	_ = os.WriteFile(chemin("journaux", "adresse.txt"), []byte(url), 0o600)
 	log.Print("Pret : ", url)
 	if mode != "--apres-maj" {
@@ -258,15 +288,45 @@ func lancer(mode string) error {
 
 	stop := make(chan struct{})
 	go func() { syscall.WaitForSingleObject(syscall.Handle(arret), syscall.INFINITE); close(stop) }()
-	select {
-	case <-stop:
-		log.Print("Arret demande")
-		return nil
-	case <-finSite:
-		return errors.New("Le site s'est arrêté. Relance le logiciel.")
-	case <-finBase:
-		return errors.New("La base de données s'est arrêtée. Relance le logiciel.")
+	tour := time.NewTicker(time.Second)
+	defer tour.Stop()
+	for n := 1; ; n++ {
+		select {
+		case <-stop:
+			log.Print("Arret demande")
+			return nil
+		case <-finSite:
+			site = nil
+			return errors.New("Le site s'est arrêté. Relance le logiciel.")
+		case <-finBase:
+			return errors.New("La base de données s'est arrêtée. Relance le logiciel.")
+		case <-tour.C:
+			v := reseauVoulu()
+			// L'adresse de l'ordinateur peut changer (autre Wi-Fi, box redémarrée).
+			if v != reseau || (v && n%30 == 0 && strings.Join(adressesLocales(), " ") != strings.Join(ipsActuelles, " ")) {
+				time.Sleep(time.Second) // laisse finir la page qui a demandé le changement
+				reseau = v
+				log.Print("Reseau local : ", v)
+				if err := demarrerSite(v); err != nil {
+					return err
+				}
+			}
+		}
 	}
+}
+
+func sitePret(port int) error {
+	c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
+	for i := 0; i < 60; i++ {
+		if r, e := c.Get(fmt.Sprintf("http://127.0.0.1:%d/", port)); e == nil {
+			r.Body.Close()
+			if r.StatusCode == 200 {
+				return nil
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return errors.New("le site ne répond pas")
 }
 
 func mysqld(args ...string) *exec.Cmd {
@@ -318,7 +378,7 @@ func ecrirePHPIni() error {
 	s := func(p string) string { return `"` + filepath.ToSlash(p) + `"` }
 	return os.WriteFile(chemin("journaux", "php.ini"), []byte("extension_dir="+s(filepath.Join(prog, "php", "ext"))+
 		"\nextension=mbstring\nextension=openssl\nextension=pdo_mysql\ndisplay_errors=Off\nlog_errors=On\nerror_log="+s(chemin("journaux", "php.log"))+
-		"\nexpose_php=Off\nsession.save_path="+s(chemin("journaux", "sessions"))+"\n"), 0o600)
+		"\nexpose_php=Off\nupload_max_filesize=6M\npost_max_size=8M\nsession.save_path="+s(chemin("journaux", "sessions"))+"\n"), 0o600)
 }
 
 func journal(n string) (*os.File, error) {

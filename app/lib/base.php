@@ -1,7 +1,6 @@
 <?php
 // Fonctions communes : base de données, sécurité, chiffrement, journal.
 date_default_timezone_set(getenv('TZ') ?: 'Europe/Paris');
-const ROLES = ['admin' => 'Administrateur', 'accueil' => 'Accueil', 'stock' => 'Gestionnaire de stock', 'medecin' => 'Médecin'];
 
 function db(): PDO {
     static $pdo;
@@ -40,7 +39,7 @@ function migrer(): array {
 }
 function installe(): bool {
     if (!db()->query("SHOW TABLES LIKE 'users'")->fetch()) return false;
-    return (bool)db()->query("SELECT 1 FROM users WHERE role='admin' LIMIT 1")->fetch();
+    return (bool)db()->query("SELECT 1 FROM users LIMIT 1")->fetch();
 }
 function reglage(string $k, string $defaut = ''): string { $v = q('SELECT v FROM settings WHERE k=?', [$k])->fetchColumn(); return $v === false ? $defaut : $v; }
 function regler(string $k, string $v): void { q('INSERT INTO settings (k,v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)', [$k, $v]); }
@@ -71,8 +70,11 @@ function verifier_jeton(): void {
 function message(string $m, bool $erreur = false): void { $_SESSION['message'] = [$m, $erreur]; }
 function aller(string $url): never { header('Location: ' . $url); exit; }
 function post(string $k, int $max = 190): string { $v = $_POST[$k] ?? ''; return is_string($v) ? mb_substr(trim($v), 0, $max) : ''; }
+function lire(string $k, int $max = 190): string { $v = $_GET[$k] ?? ''; return is_string($v) ? mb_substr(trim($v), 0, $max) : ''; }
+// Après une erreur, remet ce que la personne avait tapé.
+function ancien(string $k, string $defaut = ''): string { $v = $_SESSION['saisie_page'][$k] ?? $defaut; return is_string($v) ? $v : $defaut; }
 // Erreur « normale », affichée telle quelle à la personne.
 class Refus extends RuntimeException {}
 function exiger(bool $ok, string $m): void { if (!$ok) throw new Refus($m); }
-function verifier_mdp(string $m): void { exiger(mb_strlen($m) >= 10, 'Le mot de passe doit faire au moins 10 caractères.'); exiger(strlen($m) <= 72, 'Le mot de passe est trop long (72 caractères maximum).'); }
+function verifier_mdp(string $m): void { $min = max(10, (int)reglage('mdp_min', '10')); exiger(mb_strlen($m) >= $min, "Le mot de passe doit faire au moins $min caractères."); exiger(strlen($m) <= 72, 'Le mot de passe est trop long (72 caractères maximum).'); }
 function verifier_login(string $l): void { exiger((bool)preg_match('/^[a-z0-9._-]{3,60}$/', $l), "L'identifiant doit faire au moins 3 caractères : lettres minuscules sans accent, chiffres, point ou tiret."); }

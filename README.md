@@ -1,11 +1,11 @@
 # Centre d'accueil
 
-Logiciel libre pour gérer un centre d'accueil d'urgence : personnes accueillies, stock et suivi médical, avec un accès séparé pour chacun. Il s'installe sur ton ordinateur et s'ouvre dans le navigateur.
+Logiciel libre pour gérer un centre d'accueil d'urgence : personnes, stock, suivi médical, encyclopédie, journal de bord et missions, avec un rôle pour chacun. Il s'installe sur ton ordinateur et s'ouvre dans le navigateur.
 
 > [!WARNING]
 > **Version de test.** N'entre que des données inventées. Pour de vraies personnes, il faut d'abord l'accord de la structure responsable et le respect du RGPD, surtout pour les données de santé.
 
-![L'écran des personnes](docs/apercu.png)
+![Le tableau de bord](docs/apercu.png)
 
 ## Installer
 
@@ -29,16 +29,25 @@ bash centre-accueil-installer.sh
 
 Les données sont sauvegardées avant chaque mise à jour.
 
-## Les accès
+## Ce qu'il fait
 
-| Accès | Personnes | Stock | Médical | Comptes et journal |
-|---|---|---|---|---|
-| Accueil | oui | non | non | non |
-| Gestionnaire de stock | non | oui | non | non |
-| Médecin | lecture | non | oui | non |
-| Administrateur | oui | oui | non | oui |
+- **Personnes** : arrivées, sorties, familles, lits, équipe du camp
+- **Dossiers médicaux** chiffrés, réservés au rôle Médecin (l'administrateur ne les voit pas)
+- **Stock** : scan de codes-barres et QR codes (douchette USB ou caméra), étiquettes, alertes
+- **Encyclopédie** du camp : articles, recherche, liens `[[Titre]]`, images, historique
+- **Journal de bord** et **rapports de mission**
+- **Zone admin** : comptes liés aux personnes, rôles, sécurité, journal d'activité, mises à jour
 
-Les notes médicales sont chiffrées dans la base, et chaque ouverture d'un dossier médical est notée dans le journal.
+Chaque compte a un rôle. Les rôles se créent et se modifient droit par droit.
+
+## Ouvrir aux autres appareils du camp
+
+Au départ, le logiciel s'ouvre seulement sur l'ordinateur où il est installé. Pour l'ouvrir au réseau local, en connexion chiffrée :
+
+- **Windows** : **Sécurité → Tout le réseau local**
+- **Linux** : `bash ~/centre-accueil/reseau.sh oui`
+
+La zone admin reste bloquée depuis le réseau, sauf si tu choisis le contraire. Si tu l'as fermée partout, rouvre-la depuis l'ordinateur : raccourci **Rouvrir la zone admin** (Windows) ou `rouvrir-admin.sh` (Linux).
 
 ## Où sont mes données ?
 
@@ -55,7 +64,7 @@ Garde une copie de `config.json` (Windows) ou `.env` (Linux) : sans la clé qu'i
 2. Change le numéro dans `app/VERSION` et ajoute les nouveautés dans `CHANGELOG.md`.
 3. Envoie sur `main`. GitHub fabrique les installateurs, les essaie sous Windows et Linux, puis publie la version si tout est bon.
 
-Un changement de tables se fait dans un nouveau fichier `app/migrations/002_nom.sql`. Ne modifie jamais un fichier déjà publié.
+Un changement de tables se fait dans un nouveau fichier `app/migrations/003_nom.sql`. Ne modifie jamais un fichier déjà publié.
 
 ## Organisation
 

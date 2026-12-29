@@ -116,6 +116,7 @@ Section
   CreateDirectory "$SMPROGRAMS\${NOM}"
   CreateShortCut "$SMPROGRAMS\${NOM}\${NOM}.lnk" "$INSTDIR\CentreAccueil.exe"
   CreateShortCut "$SMPROGRAMS\${NOM}\Arrêter ${NOM}.lnk" "$INSTDIR\CentreAccueil.exe" "--arreter"
+  CreateShortCut "$SMPROGRAMS\${NOM}\Rouvrir la zone admin.lnk" "$INSTDIR\CentreAccueil.exe" "--ouvrir-admin"
   WriteUninstaller "$INSTDIR\desinstaller.exe"
   WriteRegStr HKCU "${CLE}" "DisplayName" "${NOM}"
   WriteRegStr HKCU "${CLE}" "DisplayVersion" "${VERSION}"

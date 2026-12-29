@@ -66,6 +66,14 @@ jobs:
           if (Get-Process CentreAccueil,mysqld,frankenphp -ErrorAction SilentlyContinue) { throw "Le logiciel ne s'arrete pas" }
           Start-Process "$env:ProgramData\CentreAccueil\programme\CentreAccueil.exe"
           python tests\essai.py verifier $url 99.0.0; Verifier 'redemarrage'
+      - name: Ouvrir au réseau local, fermer et rouvrir la zone admin
+        shell: pwsh
+        run: |
+          python tests\essai.py reseau http://localhost:8080
+          if ($LASTEXITCODE -ne 0) { throw 'Echec : reseau' }
+          Start-Process "$env:ProgramData\CentreAccueil\programme\CentreAccueil.exe" -ArgumentList '--ouvrir-admin' -Wait
+          python tests\essai.py admin-rouverte http://localhost:8080
+          if ($LASTEXITCODE -ne 0) { throw 'Echec : zone admin' }
       - name: Journaux
         if: always()
         shell: pwsh
@@ -73,6 +81,34 @@ jobs:
           $d = "$env:ProgramData\CentreAccueil"
           Get-ChildItem $d, "$d\sauvegardes", "$d\maj" -ErrorAction SilentlyContinue | Format-Table Name, Length, LastWriteTime
           foreach ($f in 'lanceur.log','php.log','site.log','mysql.log') { "===== $f"; Get-Content "$d\journaux\$f" -Tail 60 -ErrorAction SilentlyContinue }
+
+  essai-depuis-1-0-1:
+    needs: fabriquer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env: { CENTRE_ACCUEIL_MAJ: "http://127.0.0.1:9000" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installateurs, path: enligne }
+      - name: Installer la vraie 1.0.1, la remplir puis cliquer sur « Mettre à jour »
+        shell: pwsh
+        run: |
+          function Verifier($quoi) { if ($LASTEXITCODE -ne 0) { throw "Echec : $quoi" } }
+          $d = 'https://github.com/theo-rabillard/centre-accueil/releases/download/v1.0.1/CentreAccueil-Installation.exe'
+          Invoke-WebRequest $d -OutFile ancien.exe
+          Invoke-WebRequest 'https://raw.githubusercontent.com/theo-rabillard/centre-accueil/v1.0.1/tests/essai.py' -OutFile ancien.py
+          $p = Start-Process .\ancien.exe -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installation 1.0.1 : code $($p.ExitCode)" }
+          Start-Process python -ArgumentList '-m','http.server','9000','--bind','127.0.0.1','-d','enligne' -WindowStyle Hidden
+          Start-Process "$env:ProgramData\CentreAccueil\programme\CentreAccueil.exe"
+          $v = (Get-Content app\VERSION).Trim()
+          python ancien.py installer http://localhost:8080; Verifier '1.0.1'
+          python ancien.py maj http://localhost:8080 $v; Verifier 'mise a jour'
+          python tests\essai.py ancien-compte http://localhost:8080 $v; Verifier 'donnees reprises'
+      - if: always()
+        shell: pwsh
+        run: foreach ($f in 'lanceur.log','php.log') { "===== $f"; Get-Content "$env:ProgramData\CentreAccueil\journaux\$f" -Tail 60 -ErrorAction SilentlyContinue }
 
   essai-linux:
     needs: fabriquer
@@ -88,6 +124,10 @@ jobs:
         run: |
           bash dist/centre-accueil-installer.sh
           python3 tests/essai.py installer http://localhost:8080
+          bash ~/centre-accueil/reseau.sh oui
+          python3 tests/essai.py reseau http://localhost:8080 "https://$(hostname -I | cut -d' ' -f1):8443"
+          bash ~/centre-accueil/rouvrir-admin.sh
+          python3 tests/essai.py admin-rouverte http://localhost:8080
           (cd essais/99.0.0 && python3 -m http.server 9000 --bind 127.0.0.1 >/dev/null 2>&1 &)
           sleep 1
           CENTRE_ACCUEIL_MAJ=http://127.0.0.1:9000 bash ~/centre-accueil/update.sh
@@ -96,7 +136,7 @@ jobs:
         run: cd ~/centre-accueil && docker compose logs --tail 80
 
   publier:
-    needs: [fabriquer, essai-windows, essai-linux]
+    needs: [fabriquer, essai-windows, essai-depuis-1-0-1, essai-linux]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions: { contents: write }

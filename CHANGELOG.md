@@ -1,5 +1,16 @@
 # Nouveautés
 
+## 1.1.0 (29/12/2026)
+
+- **Comptes liés aux personnes** : on enregistre d'abord la personne dans le camp, puis on la choisit pour créer son compte
+- **Rôles** : Administrateur système, Chef de camp, Accueil, Gestionnaire de stock, Médecin, et rôles à créer soi-même droit par droit
+- **Sécurité** : logiciel ouvert à cet ordinateur seulement ou au réseau local (connexion chiffrée) ; zone admin limitée à cet ordinateur, ouverte au réseau ou fermée partout ; mot de passe redemandé ; règles de connexion ; déconnexion générale
+- **Stock par scan** : codes-barres et QR codes, avec une douchette USB ou la caméra, et étiquettes à imprimer
+- **Encyclopédie** : articles par catégorie, recherche, liens entre articles, images, historique et retour en arrière
+- **Journal de bord** et **rapports de mission** à imprimer
+
+Tes anciens comptes continuent de marcher. Dans Comptes, ils sont marqués « À relier à une personne » : enregistre la personne, puis choisis-la avec « Modifier ».
+
 ## 1.0.1 (29/12/2026)
 
 - **Mise à jour depuis le logiciel** (Windows) : l'administrateur clique sur « Mettre à jour maintenant » dans Réglages

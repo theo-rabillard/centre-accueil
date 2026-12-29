@@ -1,16 +1,24 @@
 <?php
 // Tout ce qui modifie les données. Chaque action indique les rôles qui y ont droit.
 function agir(string $a, array $moi): string {
-    $droits = [
-        'deconnexion' => array_keys(ROLES), 'mon_mdp' => array_keys(ROLES),
-        'personne_ajout' => ['admin', 'accueil'], 'personne_modif' => ['admin', 'accueil'], 'personne_sortie' => ['admin', 'accueil'], 'personne_retour' => ['admin', 'accueil'],
-        'stock_ajout' => ['admin', 'stock'], 'stock_modif' => ['admin', 'stock'], 'stock_mouvement' => ['admin', 'stock'],
-        'note_ajout' => ['medecin'],
-        'compte_ajout' => ['admin'], 'compte_modif' => ['admin'], 'reglages' => ['admin'], 'maj_verifier' => ['admin'], 'maj_installer' => ['admin'],
-    ];
-    exiger(in_array($moi['role'], $droits[$a] ?? [], true), "Ton accès ne permet pas de faire ça.");
+    // Droit demandé par chaque action ('' = toute personne connectée).
+    $d = ['deconnexion' => '', 'mon_mdp' => '', 'confirmer' => '',
+        'personne_ajout' => 'personnes.modifier', 'personne_modif' => 'personnes.modifier', 'personne_sortie' => 'personnes.modifier', 'personne_retour' => 'personnes.modifier', 'note_ajout' => 'medical',
+        'stock_ajout' => 'stock.modifier', 'stock_modif' => 'stock.modifier', 'stock_mouvement' => 'stock.modifier', 'scan' => 'stock.modifier', 'stock_codes' => 'stock.modifier',
+        'article_enregistrer' => 'encyclo.modifier', 'article_revenir' => 'encyclo.modifier', 'article_archiver' => 'encyclo.modifier', 'article_restaurer' => 'encyclo.modifier', 'image_ajout' => 'encyclo.modifier', 'image_suppr' => 'encyclo.modifier',
+        'bord_ajout' => 'bord.ecrire', 'mission_enregistrer' => 'missions.modifier', 'compte_ajout' => 'comptes', 'compte_modif' => 'comptes', 'role_ajout' => 'roles', 'role_modif' => 'roles', 'role_suppr' => 'roles',
+        'secu_reseau' => 'systeme', 'secu_admin' => 'systeme', 'secu_regles' => 'systeme', 'secu_deconnecter' => 'systeme', 'reglages' => 'systeme', 'maj_verifier' => 'systeme', 'maj_installer' => 'systeme'][$a] ?? null;
+    exiger($d !== null && ($d === '' || peut($moi, $d)), "Ton rôle ne permet pas de faire ça.");
+    if (in_array($d, DROITS_ADMIN, true)) {
+        exiger(admin_ouvert(), "La zone admin est bloquée ici."); exiger(admin_confirme(), 'Pour continuer, confirme ton mot de passe puis recommence.'); $_SESSION['confirme'] = time();
+    }
     $id = (int)($_POST['id'] ?? 0);
+    if (in_array($d, DROITS_ADMIN, true)) return actions_admin($a, $moi, $id);
+    if ($d === 'stock.modifier') return actions_stock($a, $moi, $id);
+    if ($d === 'encyclo.modifier') return actions_encyclo($a, $moi, $id);
+    if (in_array($d, ['bord.ecrire', 'missions.modifier'], true)) return actions_bord($a, $moi, $id);
     switch ($a) {
+        case 'confirmer': return confirmer($moi);
         case 'deconnexion':
             $_SESSION = []; session_regenerate_id(true); return '?';
         case 'mon_mdp':
@@ -24,13 +32,14 @@ function agir(string $a, array $moi): string {
         case 'personne_ajout': case 'personne_modif':
             $n = $_POST['naissance'] ?? ''; $n = is_string($n) && $n !== '' ? $n : null;
             if ($n !== null) { $d = DateTime::createFromFormat('!Y-m-d', $n); exiger($d && $d->format('Y-m-d') === $n && $d <= new DateTime() && $d->format('Y') >= 1900, 'La date de naissance est incorrecte.'); }
-            $v = [post('nom', 120), post('prenom', 120), $n, post('telephone', 40), post('provenance'), post('famille', 120), post('emplacement', 80), post('remarque', 2000)];
+            $v = [post('nom', 120), post('prenom', 120), $n, post('telephone', 40), post('provenance'), post('famille', 120), post('emplacement', 80), post('remarque', 2000), isset(TYPES_PERSONNE[$_POST['type'] ?? '']) ? $_POST['type'] : 'accueilli', post('fonction', 80)];
             exiger($v[0] !== '' && $v[1] !== '', 'Le nom et le prénom sont obligatoires. Mets « Inconnu » si besoin.');
             if ($a === 'personne_ajout') {
-                q('INSERT INTO people (nom,prenom,naissance,telephone,provenance,famille,emplacement,remarque,cree_par) VALUES (?,?,?,?,?,?,?,?,?)', [...$v, $moi['id']]);
+                q('INSERT INTO people (nom,prenom,naissance,telephone,provenance,famille,emplacement,remarque,type,fonction,cree_par) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [...$v, $moi['id']]);
                 $id = (int)db()->lastInsertId(); journal("A enregistré la personne n° $id"); message("Personne enregistrée, dossier n° $id.");
             } else {
-                personne($id); q('UPDATE people SET nom=?,prenom=?,naissance=?,telephone=?,provenance=?,famille=?,emplacement=?,remarque=? WHERE id=?', [...$v, $id]);
+                personne($id); q('UPDATE people SET nom=?,prenom=?,naissance=?,telephone=?,provenance=?,famille=?,emplacement=?,remarque=?,type=?,fonction=? WHERE id=?', [...$v, $id]);
+                q('UPDATE users SET nom=? WHERE person_id=?', [mb_substr(trim($v[1] . ' ' . $v[0]), 0, 120), $id]);
                 journal("A modifié la personne n° $id"); message('Fiche modifiée.');
             }
             return "?p=personne&id=$id";
@@ -43,68 +52,12 @@ function agir(string $a, array $moi): string {
             exiger($s->rowCount() > 0, 'Cette personne est déjà présente.');
             journal("A noté le retour de la personne n° $id"); message('La personne est de nouveau présente.'); return "?p=personne&id=$id";
 
-        case 'stock_ajout': case 'stock_modif':
-            $nom = post('nom', 120); $seuil = entier('seuil'); exiger($nom !== '', "Le nom de l'article est obligatoire.");
-            exiger(!q('SELECT 1 FROM stock_items WHERE nom=? AND id<>?', [$nom, $id])->fetch(), 'Cet article existe déjà.');
-            if ($a === 'stock_ajout') {
-                $qte = entier('quantite'); db()->beginTransaction();
-                q('INSERT INTO stock_items (nom,categorie,unite,quantite,seuil) VALUES (?,?,?,?,?)', [$nom, post('categorie', 60), post('unite', 30), $qte, $seuil]);
-                $id = (int)db()->lastInsertId();
-                if ($qte) q('INSERT INTO stock_moves (item_id,delta,motif,user_id) VALUES (?,?,?,?)', [$id, $qte, 'Stock de départ', $moi['id']]);
-                journal("A ajouté l'article « $nom »"); db()->commit(); message('Article ajouté.');
-            } else {
-                q('UPDATE stock_items SET nom=?,categorie=?,unite=?,seuil=? WHERE id=?', [$nom, post('categorie', 60), post('unite', 30), $seuil, $id]);
-                journal("A modifié l'article « $nom »"); message('Article modifié.');
-            }
-            return '?p=stock';
-        case 'stock_mouvement':
-            $n = entier('nombre'); exiger($n > 0, 'Indique une quantité supérieure à zéro.');
-            $delta = ($_POST['sens'] ?? '') === 'sortie' ? -$n : $n;
-            $nom = q('SELECT nom FROM stock_items WHERE id=?', [$id])->fetchColumn(); exiger($nom !== false, 'Article introuvable.');
-            db()->beginTransaction();
-            $s = q('UPDATE stock_items SET quantite=quantite+? WHERE id=? AND quantite+? BETWEEN 0 AND 100000000', [$delta, $id, $delta]);
-            exiger($s->rowCount() > 0, "Il n'y a pas assez de stock pour cette sortie.");
-            q('INSERT INTO stock_moves (item_id,delta,motif,user_id) VALUES (?,?,?,?)', [$id, $delta, post('motif'), $moi['id']]);
-            journal(($delta > 0 ? 'Entrée' : 'Sortie') . " de stock : $n × $nom"); db()->commit();
-            message('Stock mis à jour.'); return '?p=stock';
-
         case 'note_ajout':
             personne($id); $c = post('contenu', 8000); exiger($c !== '', 'La note est vide.');
             $t = in_array($_POST['type'] ?? '', TYPES_NOTE, true) ? $_POST['type'] : TYPES_NOTE[0];
             q('INSERT INTO medical_notes (person_id,type,contenu_chiffre,user_id) VALUES (?,?,?,?)', [$id, $t, chiffrer($c), $moi['id']]);
             journal("A ajouté une note médicale au dossier n° $id"); message('Note médicale ajoutée.'); return "?p=personne&id=$id";
 
-        case 'compte_ajout':
-            $nom = post('nom', 120); $l = mb_strtolower(post('login', 60)); $r = (string)($_POST['role'] ?? ''); $m = (string)($_POST['mdp'] ?? '');
-            exiger($nom !== '', 'Le nom est obligatoire.'); verifier_login($l); exiger(isset(ROLES[$r]), 'Accès inconnu.'); verifier_mdp($m);
-            exiger(!q('SELECT 1 FROM users WHERE login=?', [$l])->fetch(), 'Cet identifiant est déjà pris.');
-            q('INSERT INTO users (nom,login,pass_hash,role) VALUES (?,?,?,?)', [$nom, $l, password_hash($m, PASSWORD_DEFAULT), $r]);
-            journal("A créé le compte « $l » (" . ROLES[$r] . ')'); message('Compte créé.'); return '?p=comptes';
-        case 'compte_modif':
-            $u = q('SELECT * FROM users WHERE id=?', [$id])->fetch(); exiger((bool)$u, 'Compte introuvable.');
-            $nom = post('nom', 120); $r = (string)($_POST['role'] ?? ''); $actif = isset($_POST['actif']) ? 1 : 0; $m = (string)($_POST['mdp'] ?? '');
-            exiger($nom !== '', 'Le nom est obligatoire.'); exiger(isset(ROLES[$r]), 'Accès inconnu.');
-            exiger($id !== (int)$moi['id'] || ($r === 'admin' && $actif), 'Tu ne peux pas retirer ton propre accès administrateur.');
-            exiger($id !== (int)$moi['id'] || $m === '', 'Pour changer ton mot de passe, va dans « Mon compte ».');
-            if ($m !== '') verifier_mdp($m);
-            q('UPDATE users SET nom=?,role=?,actif=?,pass_hash=? WHERE id=?', [$nom, $r, $actif, $m !== '' ? password_hash($m, PASSWORD_DEFAULT) : $u['pass_hash'], $id]);
-            journal("A modifié le compte « {$u['login']} » : " . ROLES[$r] . ($actif ? '' : ', désactivé') . ($m !== '' ? ', nouveau mot de passe' : ''));
-            message('Compte modifié.'); return '?p=comptes';
-        case 'maj_verifier':
-            if (maj_windows()) {
-                $avant = maj_etat()['quand']; maj_demander('verifier');
-                for ($i = 0; $i < 40 && maj_etat()['quand'] === $avant; $i++) usleep(250000);
-            } else maj_etat(true);
-            $m = maj_etat(); if (!$m['erreur']) message($m['nouvelle'] ? "La version {$m['version']} est disponible." : 'Tu as la dernière version.');
-            return '?p=reglages';
-        case 'maj_installer':
-            exiger(maj_windows() && maj_etat()['nouvelle'], 'Il n\'y a pas de mise à jour à installer.');
-            maj_demander('installer'); journal('A lancé la mise à jour vers la version ' . maj_etat()['version']);
-            for ($i = 0; $i < 20 && maj_etat()['phase'] === ''; $i++) usleep(250000);
-            return '?p=reglages';
-        case 'reglages':
-            $c = post('centre', 80); exiger($c !== '', 'Le nom du centre est obligatoire.');
-            regler('centre', $c); regler('places', (string)entier('places')); journal('A modifié les réglages'); message('Réglages enregistrés.'); return '?p=reglages';
     }
     return '?';
 }

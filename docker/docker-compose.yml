@@ -20,7 +20,11 @@ services:
       DB_PASS: ${DB_PASS}
       APP_KEY: ${APP_KEY}
       TZ: Europe/Paris
+      CENTRE_RESEAU: ${RESEAU:-0}
     # 127.0.0.1 = accessible seulement depuis cet ordinateur
-    ports: ["127.0.0.1:${PORT}:80"]
+    # Le port 8443 s'ouvre au reseau local avec : bash reseau.sh oui
+    ports:
+      - "127.0.0.1:${PORT}:80"
+      - "${RESEAU_IP:-127.0.0.1}:${PORT_RESEAU:-8443}:443"
 volumes:
   donnees:

@@ -23,3 +23,12 @@ if (maj) {
     });
   }, 2000);
 }
+
+document.querySelectorAll('dialog[data-auto]').forEach(function (d) { d.showModal(); });
+document.querySelectorAll('[data-imprime]').forEach(function (b) { b.addEventListener('click', function () { print(); }); });
+// Pendant qu'on écrit un long texte, garde la session ouverte et prévient avant de quitter la page.
+var ecrit = 0, envoye = false;
+document.addEventListener('input', function (ev) { if (ev.target.tagName === 'TEXTAREA') ecrit = Date.now(); });
+document.addEventListener('submit', function () { envoye = true; });
+window.addEventListener('beforeunload', function (ev) { if (ecrit && !envoye) ev.preventDefault(); });
+setInterval(function () { if (ecrit && Date.now() - ecrit < 240000) fetch('?p=vivant').catch(function () {}); }, 120000);

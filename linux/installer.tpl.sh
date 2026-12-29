@@ -47,6 +47,10 @@ if [ ! -f .env ]; then
     echo "APP_KEY=$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
   } > .env)
 fi
+if ! grep -q '^PORT_RESEAU=' .env; then
+  PR=8443; while (exec 3<>"/dev/tcp/127.0.0.1/$PR") 2>/dev/null; do PR=$((PR+1)); done
+  echo "PORT_RESEAU=$PR" >> .env
+fi
 PORT="$(sed -n 's/^PORT=//p' .env)"
 
 # 3. Sauvegarde avant mise a jour
@@ -65,7 +69,7 @@ dire "Mise en place de la version $VERSION"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 sed '1,/^__FICHIERS__$/d' "$CE_FICHIER" | base64 -d | tar -xz -C "$TMP" || stop "ce fichier d'installation est abime, retelecharge-le."
 rm -rf app.ancien; if [ -d app ]; then mv app app.ancien; fi
-cp -r "$TMP/app" app; cp "$TMP/Dockerfile" "$TMP/docker-compose.yml" .; cp "$TMP/update.sh" update.sh.new; mv update.sh.new update.sh
+cp -r "$TMP/app" app; cp "$TMP/Dockerfile" "$TMP/docker-compose.yml" "$TMP/apache.conf" "$TMP/reseau.sh" "$TMP/rouvrir-admin.sh" .; cp "$TMP/update.sh" update.sh.new; mv update.sh.new update.sh
 
 # 5. Demarrage et mise a jour des tables
 dire "Demarrage (quelques minutes la premiere fois)"
