@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 1.5.1 (29/12/2026)
+
+- **Administrer depuis un autre PC** : un administrateur système garde l'ordinateur du logiciel et un autre appareil en même temps
+- **Admin → Appareils → Autoriser un autre PC** : un seul bouton ouvre tout ce qu'il faut et affiche l'adresse à taper
+
 ## 1.5.0 (29/12/2026)
 
 - **Appareils à valider** : un administrateur ou un médecin qui se connecte sur un nouvel appareil attend qu'un administrateur l'accepte dans **Admin → Appareils**, où s'affichent son identifiant, son adresse IP, son appareil et un code à comparer. Un seul appareil par compte

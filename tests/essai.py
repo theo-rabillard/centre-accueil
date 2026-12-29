@@ -238,7 +238,10 @@ elif mode == 'reseau': # ouvre au réseau (Windows) ou utilise l'adresse donnée
     a = entrer(url, 'admin'); a.envoyer('?p=securite', 'secu_admin', niveau='reseau'); n.lire('?p=comptes'); verif(n.code == 200, 'zone admin ouverte au réseau quand on le choisit', n)
     if len(sys.argv) <= 3:
         a.envoyer('?p=securite', 'secu_reseau', reseau='1', chiffre='0'); calme(url, a); x = re.search(r'http://(?!localhost)[\d.]+:\d+', a.page); verif(bool(x) and 'Connexion chiffrée désactivée' in a.page, 'HTTPS coupé', a); attendre(x[0]); n = entrer(x[0], 'bob.reseau'); n.lire('?p=comptes'); verif(n.code == 403, 'sans HTTPS, zone admin bloquée depuis le réseau', n)
-        a.envoyer('?p=securite', 'secu_reseau', reseau='1', chiffre='1'); calme(url, a); verif('https://' in a.page, 'HTTPS remis', a)
+        a.envoyer('?p=appareils', 'appareil_ouvrir'); verif('Changement en cours' in a.page, 'un seul bouton pour autoriser un autre PC', a); calme(url, a); verif('https://' in a.page, 'HTTPS remis', a)
+    else: a.envoyer('?p=appareils', 'appareil_ouvrir')
+    a.lire('?p=appareils'); verif('Entrer depuis un autre PC' in a.page and 'https' in a.page, "adresse pour l'autre PC", a)
+    attendre(lan); n = entrer(lan, 'admin'); n.lire('?p=comptes'); verif(n.code == 200 and 'agent.stock' in n.page, "l'administrateur entre depuis son autre PC", n); a.lire('?p=comptes'); verif(a.code == 200 and 'agent.stock' in a.page, "et garde l'ordinateur du logiciel", a)
     a.envoyer('?p=securite', 'secu_admin', niveau='ferme'); a.lire('?p=comptes'); verif(a.code == 403 and 'fermée' in a.page, 'zone admin fermée partout', a)
     if len(sys.argv) <= 3: print('réseau laissé ouvert')
 elif mode == 'admin-rouverte':

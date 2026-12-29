@@ -27,16 +27,29 @@ function appareil(array $moi): array {
     if ($a['statut'] === 'ok' && ip_fixe() && $a['ip_validee'] !== $ip) { q("UPDATE appareils SET statut='attente', ip=?, vu=NOW() WHERE id=?", [$ip, $a['id']]); journal("Adresse IP changée : {$a['ip_validee']} vers $ip, à valider de nouveau", $moi); return $lire(); }
     if ($a['ip'] !== $ip || strtotime($a['vu']) < time() - 60) q('UPDATE appareils SET ip=?, vu=NOW() WHERE id=?', [$ip, $a['id']]); return $a;
 }
-function accepter_appareil(array $a, int $par, string $ip): void { q("DELETE FROM appareils WHERE user_id=? AND id<>? AND statut='ok'", [$a['user_id'], $a['id']]); q("UPDATE appareils SET statut='ok', ip_validee=?, valide_par=?, valide_le=NOW() WHERE id=?", [$ip, $par, $a['id']]); }
+// Un seul appareil par compte. Seule exception : un administrateur système garde l'ordinateur du logiciel et un autre appareil.
+function accepter_appareil(array $a, int $par, string $ip): void {
+    $sys = q("SELECT FIND_IN_SET('systeme', r.droits) FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?", [$a['user_id']])->fetchColumn() > 0;
+    q("DELETE FROM appareils WHERE user_id=? AND id<>? AND statut='ok'" . ($sys ? " AND (ip='Cet ordinateur')=" . ($ip === 'Cet ordinateur' ? 1 : 0) : ''), [$a['user_id'], $a['id']]);
+    q("UPDATE appareils SET statut='ok', ip_validee=?, valide_par=?, valide_le=NOW() WHERE id=?", [$ip, $par, $a['id']]); }
 function appareils_en_attente(): int { return (int)db()->query("SELECT COUNT(*) FROM appareils a JOIN users u ON u.id=a.user_id WHERE a.statut='attente' AND u.actif=1")->fetchColumn(); }
 function ecran_attente_appareil(array $a): string {
     $non = $a['statut'] === 'refuse';
     return '<div class="centre"><section class="etroit" data-appareil="' . e($a['statut']) . '"><h1>' . ($non ? 'Appareil refusé' : 'En attente de validation') . '</h1><p>' . ($non ? "Un administrateur a refusé cet appareil. Va le voir si c'est une erreur." : 'Un administrateur doit accepter cet appareil avant que tu puisses entrer. La page s\'ouvre toute seule dès que c\'est fait.') . '</p><dl><div><dt>Code à lui donner</dt><dd class="gros">' . code_appareil($a) . '</dd></div><div><dt>Adresse IP</dt><dd>' . e($a['ip']) . '</dd></div><div><dt>Appareil</dt><dd>' . e($a['nom']) . '</dd></div></dl>'
         . ($non ? '' : '<progress></progress><p class="aide">Seul administrateur ? Va sur l\'ordinateur où le logiciel est installé.</p>') . ouvrir_form('deconnexion') . '<button class="ton">Se déconnecter</button></form></section></div>';
 }
+// Mode d'emploi pour administrer depuis un autre ordinateur, avec un seul bouton pour tout ouvrir.
+function autre_pc(): string {
+    if (zone() !== 'local') return ''; $n = reseau_etat(); $h = '<section><h2>Entrer depuis un autre PC</h2>';
+    if ($n['attente']) return $h . '<p role="status" data-recharge>Changement en cours, quelques secondes…</p><progress></progress></section>';
+    if ($n['actif'] && $n['chiffre'] && admin_niveau() === 'reseau') return $h . '<p>Sur l\'autre PC, ouvre ' . ($n['adresses'] ? implode(' ou ', array_map(fn($a) => '<b>' . e($a) . '</b>', $n['adresses'])) : 'l\'adresse de cet ordinateur en <b>https</b>') . ' puis connecte-toi. Sa demande arrive juste en dessous.</p><p class="aide">Ne tape pas « localhost » là-bas : ça désigne l\'autre PC. Le navigateur affiche un avertissement la première fois : choisis « Avancé » puis « Continuer ». Pour refermer, va dans Sécurité.</p></section>';
+    if (!maj_windows() && !($n['actif'] && $n['chiffre'])) return $h . '<p>Ouvre d\'abord le logiciel au réseau, sur cet ordinateur :</p><pre>bash ~/centre-accueil/reseau.sh oui</pre></section>';
+    return $h . '<p class="aide">Ce bouton ouvre le logiciel et la zone admin au réseau local, avec la connexion chiffrée. Chaque appareil d\'administrateur devra quand même être validé ici. À faire seulement sur un réseau de confiance. Si Windows pose une question sur « frankenphp », coche « Réseaux privés ».</p>' . ouvrir_form('appareil_ouvrir') . '<button class="plein">Autoriser un autre PC</button></form></section>';
+}
 function ecran_appareils(array $moi): string {
-    $l = db()->query("SELECT a.*, u.nom qui, u.login, u.actif, r.nom role, v.nom par, (SELECT COUNT(*) FROM appareils b WHERE b.user_id=a.user_id AND b.statut='ok' AND b.id<>a.id) autre FROM appareils a JOIN users u ON u.id=a.user_id JOIN roles r ON r.id=u.role_id LEFT JOIN users v ON v.id=a.valide_par ORDER BY a.vu DESC")->fetchAll(); $soi = hash('sha256', cle_appareil());
-    $h = entete('Appareils') . '<p class="aide">Les administrateurs et les médecins n\'entrent que depuis un seul appareil, accepté ici. Compare le code avec celui affiché sur leur écran avant de valider.</p>';
+    $l = db()->query("SELECT a.*, u.nom qui, u.login, u.actif, r.nom role, v.nom par, (SELECT COUNT(*) FROM appareils b WHERE b.user_id=a.user_id AND b.statut='ok' AND b.id<>a.id AND (NOT FIND_IN_SET('systeme', r.droits) OR (b.ip='Cet ordinateur')=(a.ip='Cet ordinateur'))) autre FROM appareils a JOIN users u ON u.id=a.user_id JOIN roles r ON r.id=u.role_id LEFT JOIN users v ON v.id=a.valide_par ORDER BY a.vu DESC")->fetchAll(); $soi = hash('sha256', cle_appareil());
+    $h = entete('Appareils') . '<p class="aide">Les administrateurs et les médecins n\'entrent que depuis un seul appareil, accepté ici. Un administrateur système garde en plus l\'ordinateur du logiciel. Compare le code avec celui affiché sur leur écran avant de valider.</p>';
+    $h .= autre_pc();
     foreach (['attente' => ['À valider', 'Aucune demande.'], 'ok' => ['Appareils acceptés', 'Aucun appareil.'], 'refuse' => ['Refusés', '']] as $s => [$t, $vide]) {
         $g = array_filter($l, fn($a) => $a['statut'] === $s && $a['actif']); if (!$g && !$vide) continue; $h .= "<section" . ($s === 'attente' ? ' data-attente="' . count($g) . '"' : '') . "><h2>$t</h2>"; if (!$g) { $h .= "<p class=\"aide\">$vide</p></section>"; continue; } $h .= '<ul class="liste">';
         foreach ($g as $a) { $moi_ici = $a['user_id'] == $moi['id'] && $a['jeton'] === $soi; $b = fn($x, $n, $c) => ouvrir_form($x) . cache('id', $a['id']) . "<button class=\"$c\">$n</button></form>";
@@ -47,8 +60,13 @@ function ecran_appareils(array $moi): string {
 }
 function actions_appareils(string $a, array $moi, int $id): string {
     if ($a === 'appareil_regle') { $f = isset($_POST['ip_fixe']) ? '1' : '0'; regler('ip_fixe', $f); if ($f === '1') q("UPDATE appareils SET ip_validee=ip WHERE statut='ok'"); journal($f ? "A exigé une adresse IP fixe pour les appareils" : "N'exige plus une adresse IP fixe pour les appareils"); message('Réglage enregistré.'); return '?p=appareils'; }
+    if ($a === 'appareil_ouvrir') {
+        exiger(zone() === 'local', 'À faire sur l\'ordinateur où le logiciel est installé.'); regler('admin_acces', 'reseau'); journal('A ouvert la zone admin au réseau local'); $n = reseau_etat();
+        if (maj_windows() && !($n['actif'] && $n['chiffre'])) { $_POST['reseau'] = $_POST['chiffre'] = '1'; actions_admin('secu_reseau', $moi, 0); return '?p=appareils'; }
+        message('Zone admin ouverte au réseau.'); return '?p=appareils';
+    }
     $x = q('SELECT a.*, u.login FROM appareils a JOIN users u ON u.id=a.user_id WHERE a.id=?', [$id])->fetch(); exiger((bool)$x, 'Cet appareil n\'est plus dans la liste.'); exiger(!($x['user_id'] == $moi['id'] && $x['jeton'] === hash('sha256', cle_appareil())), 'Tu ne peux pas retirer l\'appareil que tu utilises.');
-    if ($a === 'appareil_valider') { exiger($x['statut'] !== 'ok', 'Cet appareil est déjà accepté.'); exiger($x['user_id'] != $moi['id'] || $x['ip'] === 'Cet ordinateur' || admin_niveau() === 'reseau', 'Tu perdrais la zone admin : elle n\'est pas ouverte au réseau, et cet appareil remplacerait celui-ci. Ouvre-la d\'abord dans Sécurité, ou garde cet appareil.'); db()->beginTransaction(); accepter_appareil($x, (int)$moi['id'], $x['ip']); db()->commit(); $t = 'accepté'; }
+    if ($a === 'appareil_valider') { exiger($x['statut'] !== 'ok', 'Cet appareil est déjà accepté.'); db()->beginTransaction(); accepter_appareil($x, (int)$moi['id'], $x['ip']); db()->commit(); $t = 'accepté'; }
     elseif ($a === 'appareil_refuser') { q("UPDATE appareils SET statut='refuse' WHERE id=?", [$id]); $t = 'refusé'; } else { q('DELETE FROM appareils WHERE id=?', [$id]); $t = 'retiré'; }
     journal("Appareil $t pour « {$x['login']} » : {$x['ip']}, {$x['nom']}"); message("Appareil $t."); return '?p=appareils';
 }

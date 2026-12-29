@@ -57,5 +57,5 @@ function confirmer(array $moi): string {
 function ecran_admin_bloque(): string {
     return entete('Zone admin bloquée') . '<p class="vide">' . (admin_niveau() === 'ferme'
         ? "La zone admin est fermée. Pour la rouvrir, va sur l'ordinateur où le logiciel est installé et lance " . (maj_windows() ? 'le raccourci « Rouvrir la zone admin » du menu Démarrer.' : 'la commande <code>bash ~/centre-accueil/rouvrir-admin.sh</code>.')
-        : (admin_niveau() === 'reseau' ? 'La connexion chiffrée est coupée : la zone admin ne s\'ouvre alors que' : "La zone admin s'ouvre seulement") . " sur l'ordinateur où le logiciel est installé.") . '</p>';
+        : (admin_niveau() === 'reseau' ? 'La connexion chiffrée est coupée : la zone admin ne s\'ouvre alors que' : "La zone admin s'ouvre seulement") . " sur l'ordinateur où le logiciel est installé. Pour l'ouvrir ici, va sur cet ordinateur, dans Admin puis Appareils, et clique sur « Autoriser un autre PC ». Ouvre ensuite l'adresse en https affichée là-bas.") . '</p>';
 }
