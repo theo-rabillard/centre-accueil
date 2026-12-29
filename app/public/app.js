@@ -32,3 +32,8 @@ document.addEventListener('input', function (ev) { if (ev.target.tagName === 'TE
 document.addEventListener('submit', function () { envoye = true; });
 window.addEventListener('beforeunload', function (ev) { if (ecrit && !envoye) ev.preventDefault(); });
 setInterval(function () { if (ecrit && Date.now() - ecrit < 240000) fetch('?p=vivant').catch(function () {}); }, 120000);
+
+// Le site redémarre (ouverture au réseau local) : recharge la page quand il répond de nouveau.
+if (document.querySelector('[data-recharge]')) setTimeout(function essai() {
+  fetch('?p=vivant', { cache: 'no-store' }).then(function () { location.href = '?p=securite'; }).catch(function () { setTimeout(essai, 1000); });
+}, 4000);

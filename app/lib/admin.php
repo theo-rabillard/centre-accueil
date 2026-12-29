@@ -45,13 +45,16 @@ function ecran_roles(array $moi): string {
     return $h . '</div>' . $d . dlg('ajout', 'Créer un rôle', 'role_ajout', saisie('nom', 'Nom *', '', 'required maxlength="60" placeholder="Cuisinier, Éclaireur…"') . $cases([]), 'Créer');
 }
 function reseau_etat(): array {
-    if (!maj_windows()) return ['actif' => getenv('CENTRE_RESEAU') === '1', 'adresses' => [], 'erreur' => ''];
+    if (!maj_windows()) return ['actif' => getenv('CENTRE_RESEAU') === '1', 'adresses' => [], 'erreur' => '', 'attente' => false];
+    $v = @json_decode((string)@file_get_contents(getenv('CENTRE_MAJ') . '/reseau.json'), true)['actif'] ?? false;
     $j = @json_decode((string)@file_get_contents(getenv('CENTRE_MAJ') . '/reseau-etat.json'), true);
-    return (is_array($j) ? $j : []) + ['actif' => false, 'adresses' => [], 'erreur' => ''];
+    $j = (is_array($j) ? $j : []) + ['actif' => false, 'adresses' => [], 'erreur' => ''];
+    return $j + ['attente' => $v !== $j['actif'] && !($v && $j['erreur'])];
 }
 function ecran_securite(array $moi): string {
     $n = reseau_etat(); $h = entete('Sécurité') . '<section><h2>Qui peut ouvrir le logiciel ?</h2>';
-    if (maj_windows()) {
+    if ($n['attente']) $h .= '<p role="status" data-recharge>Changement en cours, quelques secondes…</p><progress></progress>';
+    elseif (maj_windows()) {
         $h .= ouvrir_form('secu_reseau') . '<label class="case"><input type="radio" name="reseau" value="0"' . ($n['actif'] ? '' : ' checked') . '> <span><b>Cet ordinateur seulement</b> (localhost)</span></label><label class="case"><input type="radio" name="reseau" value="1"' . ($n['actif'] ? ' checked' : '') . '> <span><b>Tout le réseau local</b> : les autres ordinateurs et téléphones du camp</span></label>'
             . '<p class="aide">À activer seulement sur un réseau de confiance, jamais sur un Wi-Fi public. Windows peut demander d\'autoriser « frankenphp » : coche uniquement « Réseaux privés ».</p><button class="plein">Enregistrer</button></form>';
     } else $h .= '<p>' . ($n['actif'] ? 'Tout le réseau local.' : 'Cet ordinateur seulement (localhost).') . '</p><p class="aide">Pour changer :</p><pre>bash ~/centre-accueil/reseau.sh ' . ($n['actif'] ? 'non' : 'oui') . '</pre>';
@@ -106,8 +109,7 @@ function actions_admin(string $a, array $moi, int $id): string {
         case 'secu_reseau':
             exiger(maj_windows(), 'Sous Linux, utilise reseau.sh.'); $on = ($_POST['reseau'] ?? '') === '1';
             exiger(@file_put_contents(getenv('CENTRE_MAJ') . '/reseau.json', json_encode(['actif' => $on])) !== false, "Le réglage n'a pas pu être enregistré."); journal($on ? 'A ouvert le logiciel au réseau local' : 'A limité le logiciel à cet ordinateur');
-            for ($i = 0; $i < 20 && reseau_etat()['actif'] !== $on && !reseau_etat()['erreur']; $i++) usleep(200000);
-            message($on ? 'Le logiciel est ouvert au réseau local.' : 'Le logiciel est limité à cet ordinateur.'); return '?p=securite';
+            return '?p=securite'; // le lanceur redémarre le site juste après : ne pas faire attendre la page ici
         case 'secu_admin':
             $n = (string)($_POST['niveau'] ?? ''); exiger(isset(NIVEAUX_ADMIN[$n]), 'Choix incorrect.'); regler('admin_acces', $n); journal('Zone admin : ' . NIVEAUX_ADMIN[$n]); message('Zone admin : ' . mb_strtolower(NIVEAUX_ADMIN[$n]) . '.'); return admin_ouvert() ? '?p=securite' : '?p=tableau';
         case 'secu_regles':

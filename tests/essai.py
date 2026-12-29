@@ -34,6 +34,13 @@ def attendre(url, n=90):
         except OSError: pass
         time.sleep(1)
     sys.exit('Le site ne répond pas.')
+def calme(url, a): # attend la fin du redémarrage du site
+    for _ in range(40):
+        time.sleep(1.5)
+        try: a.lire('?p=securite')
+        except OSError: continue
+        if a.code == 200 and 'Changement en cours' not in a.page: return
+    verif(False, 'le site redémarre', a)
 def donnees(url, n=5):
     m = entrer(url, 'medecin1'); m.lire(f'?p=personne&id={n}')
     verif('Jeanne' in m.page and 'Pénicilline' in m.page, 'fiche et note médicale lisibles', m)
@@ -93,7 +100,7 @@ elif mode == 'reseau': # ouvre au réseau (Windows) ou utilise l'adresse donnée
     attendre(url); a = entrer(url, 'admin')
     if len(sys.argv) > 3: lan = sys.argv[3]
     else:
-        a.envoyer('?p=securite', 'secu_reseau', reseau='1'); time.sleep(4); attendre(url); a.lire('?p=securite'); x = re.search(r'https://[\d.]+:\d+', a.page); verif(bool(x), 'ouvert au réseau', a); lan = x[0]
+        a.envoyer('?p=securite', 'secu_reseau', reseau='1'); verif('Changement en cours' in a.page, 'changement annoncé', a); calme(url, a); x = re.search(r'https://[\d.]+:\d+', a.page); verif(bool(x), 'ouvert au réseau', a); lan = x[0]
     print(lan); attendre(lan); n = entrer(lan, 'admin'); verif('Zone admin bloquée' in n.page, 'zone admin cachée depuis le réseau', n)
     n.lire('?p=comptes'); verif(n.code == 403 and 'bloquée' in n.page, 'zone admin refusée depuis le réseau', n)
     n.envoyer('?p=profil', 'secu_admin', niveau='reseau'); verif('bloquée' in n.message(), 'action admin refusée depuis le réseau', n)
@@ -103,7 +110,7 @@ elif mode == 'reseau': # ouvre au réseau (Windows) ou utilise l'adresse donnée
 elif mode == 'admin-rouverte':
     attendre(url); a = entrer(url, 'admin'); a.lire('?p=comptes'); verif(a.code == 200, 'zone admin rouverte depuis l\'ordinateur', a)
     a.envoyer('?p=securite', 'secu_deconnecter'); verif('Tout le monde est déconnecté' in a.message(), 'déconnexion générale', a)
-    if 'name="reseau"' in a.page: a.envoyer('?p=securite', 'secu_reseau', reseau='0'); time.sleep(4); attendre(url); a.lire('?p=securite'); verif('https://' not in a.page, 'réseau refermé', a)
+    if 'name="reseau"' in a.page: a.envoyer('?p=securite', 'secu_reseau', reseau='0'); calme(url, a); verif('https://' not in a.page, 'réseau refermé', a)
 elif mode == 'maj':
     voulue, echec = sys.argv[3], 'echec' in sys.argv; attendre(url); a = entrer(url, 'admin')
     a.lire('?p=reglages'); avant = re.search(r'Version installée : <b>([\d.]+)', a.page)[1]

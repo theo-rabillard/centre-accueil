@@ -304,7 +304,7 @@ func lancer(mode string) error {
 			v := reseauVoulu()
 			// L'adresse de l'ordinateur peut changer (autre Wi-Fi, box redémarrée).
 			if v != reseau || (v && n%30 == 0 && strings.Join(adressesLocales(), " ") != strings.Join(ipsActuelles, " ")) {
-				time.Sleep(time.Second) // laisse finir la page qui a demandé le changement
+				time.Sleep(1500 * time.Millisecond) // laisse finir la page qui a demandé le changement
 				reseau = v
 				log.Print("Reseau local : ", v)
 				if err := demarrerSite(v); err != nil {
