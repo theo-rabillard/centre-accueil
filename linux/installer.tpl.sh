@@ -73,8 +73,12 @@ cp -r "$TMP/app" app; cp "$TMP/Dockerfile" "$TMP/docker-compose.yml" "$TMP/apach
 
 # 5. Demarrage et mise a jour des tables
 dire "Demarrage (quelques minutes la premiere fois)"
-"${D[@]}" compose up -d --build
+"${D[@]}" compose build
+"${D[@]}" compose up -d db
+# Toujours recreer le site : sinon Docker peut garder l'ancienne version en marche
+"${D[@]}" compose up -d --force-recreate web
 "${D[@]}" compose exec -T web php /var/www/centre/bin/migrer.php || stop "les tables n'ont pas pu etre mises a jour."
+[ "$("${D[@]}" compose exec -T web cat /var/www/centre/VERSION)" = "$VERSION" ] || stop "l'ancienne version tourne encore. Relance ce fichier."
 
 URL="http://localhost:$PORT"
 dire "C'est pret : $URL"

@@ -9,7 +9,11 @@ Target amd64-unicode
 Name "${NOM}"
 OutFile "${SORTIE}"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+!ifdef RAPIDE ; pour les essais : fichier plus gros mais fabriqué bien plus vite
+  SetCompressor zlib
+!else
+  SetCompressor /SOLID lzma
+!endif
 BrandingText "${NOM} ${VERSION}"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=1036 ProductName "${NOM}"
