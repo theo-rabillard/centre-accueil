@@ -1,8 +1,8 @@
 <?php
 // Point d'entrée unique : installation, connexion, puis écrans selon l'accès.
-foreach (['base', 'droits', 'vue', 'maj', 'actions', 'pages', 'admin', 'stock', 'encyclo', 'bord', 'entrees', 'sante', 'planning', 'apports', 'a2f', 'sauvegarde'] as $f) require __DIR__ . "/../lib/$f.php";
+foreach (['base', 'droits', 'vue', 'maj', 'actions', 'pages', 'admin', 'stock', 'encyclo', 'bord', 'entrees', 'sante', 'planning', 'apports', 'a2f', 'sauvegarde', 'feuilles', 'inventaire', 'urgence'] as $f) require __DIR__ . "/../lib/$f.php";
 ini_set('display_errors', '0');
-header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 header('X-Content-Type-Options: nosniff'); header('Permissions-Policy: camera=(self), microphone=(), geolocation=()'); header('Referrer-Policy: same-origin'); header('Cache-Control: no-store');
 session_name('centre_accueil');
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'path' => '/', 'secure' => !empty($_SERVER['HTTPS'])]);
@@ -21,21 +21,27 @@ try {
     if (isset($_SESSION['uid'])) {
         $u = q('SELECT * FROM users WHERE id=? AND actif=1', [$_SESSION['uid']])->fetch();
         // Déconnexion après un moment sans activité, si le mot de passe a changé ou si l'admin a déconnecté tout le monde.
-        if ($u && time() - ($_SESSION['vu'] ?? 0) < 60 * (int)reglage('inactivite', '30') && ($_SESSION['epoque'] ?? '') === reglage('epoque') && hash_equals(hash('sha256', $u['pass_hash']), $_SESSION['empreinte'] ?? '')) { $moi = charger_droits($u); $_SESSION['vu'] = time(); }
+        if ($u && time() - ($_SESSION['vu'] ?? 0) < 60 * (int)reglage('inactivite', '30') && ($_SESSION['epoque'] ?? '') === reglage('epoque') && hash_equals(hash('sha256', $u['pass_hash']), $_SESSION['empreinte'] ?? '')) { $moi = charger_droits($u); if (($_GET['p'] ?? '') !== 'direct') $_SESSION['vu'] = time(); }
         else { $_SESSION = []; message('Ta session est terminée. Reconnecte-toi.'); }
     }
     if (!$moi) { connexion($poste); exit; }
 
     if ($poste) {
-        try { verifier_jeton(); aller(agir((string)($_POST['action'] ?? ''), $moi)); }
-        catch (Refus $x) {
+        $json = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json'); // scan en continu
+        try {
+            verifier_jeton(); $u = agir((string)($_POST['action'] ?? ''), $moi);
+            if ($json) { $m = $_SESSION['message'][0] ?? ''; unset($_SESSION['message'], $_SESSION['scan']); header('Content-Type: application/json'); echo json_encode(['ok' => !isset($GLOBALS['reponse']['inconnu']), 'message' => $m] + ($GLOBALS['reponse'] ?? [])); exit; }
+            aller($u);
+        } catch (Refus $x) {
             if (db()->inTransaction()) db()->rollBack();
+            if ($json) { header('Content-Type: application/json'); echo json_encode(['ok' => false, 'message' => $x->getMessage()]); exit; }
             message($x->getMessage(), true);
             $_SESSION['saisie'] = array_diff_key($_POST, array_flip(['jeton', 'mdp', 'mdp2', 'ancien', 'action']));
             aller('?' . http_build_query(array_filter(['p' => $_GET['p'] ?? 'tableau', 'id' => $_GET['id'] ?? null], 'is_string')));
         }
     }
     $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : 'tableau';
+    if ($p === 'direct') { $u = urgence_en_cours(); header('Content-Type: application/json'); echo json_encode(['urgence' => (int)($u['id'] ?? 0), 'vus' => (int)db()->query('SELECT COUNT(*) FROM appel_personnes x JOIN appels a ON a.id=x.appel_id WHERE a.fini IS NULL AND x.vu IS NOT NULL')->fetchColumn()]); exit; }
     if ($p === 'vivant') { http_response_code(204); exit; } // garde la session ouverte pendant qu'on écrit
     if ($p === 'maj-etat' && peut($moi, 'systeme')) { $m = maj_etat(); header('Content-Type: application/json'); echo json_encode(['version' => version(), 'phase' => $m['phase'], 'erreur' => $m['erreur']]); exit; }
     if (a2f_demandee($moi) && !in_array($p, ['profil', 'plus'], true)) aller('?p=profil#a2f');
@@ -49,6 +55,7 @@ try {
         if (!admin_confirme()) { page($titre, ecran_confirmer($moi, $menu), $moi, $p); exit; }
         $_SESSION['confirme'] = time();
     }
+    if ($p === 'historique-stock-csv') envoyer_historique();
     if ($p === 'sauvegarde-fichier') envoyer_sauvegarde();
     $_SESSION['saisie_page'] = $_SESSION['saisie'] ?? null; unset($_SESSION['saisie']);
     try { $c = ('ecran_' . str_replace('-', '_', $p))($moi); } catch (Refus $x) { http_response_code(404); $c = entete('Introuvable') . '<p class="vide">' . e($x->getMessage()) . '</p>'; }

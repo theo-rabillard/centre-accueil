@@ -62,7 +62,7 @@ if mode == 'installer':
     a.lire('?p=personne&id=5'); verif('Dossier médical' not in a.page, "l'accueil ne voit pas le médical")
     a.lire('?p=comptes'); verif(a.code == 403, "l'accueil ne voit pas les comptes")
     s = entrer(url, 'stock1'); s.envoyer('?p=stock', 'stock_ajout', nom='Couvertures', unite='pièces', seuil='10', quantite='12')
-    s.envoyer('?p=stock', 'stock_mouvement', id='1', nombre='5', sens='sortie'); s.envoyer('?p=stock', 'stock_mouvement', id='1', nombre='50', sens='sortie'); verif('pas assez' in s.message(), 'sortie de stock trop grande refusée', s)
+    s.envoyer('?p=stock', 'stock_mouvement', id='1', nombre='5', sens='sortie', tiers='Cuisine'); s.envoyer('?p=stock', 'stock_mouvement', id='1', nombre='50', sens='sortie', tiers='Cuisine'); verif('pas assez' in s.message(), 'sortie de stock trop grande refusée', s)
     s.lire('?p=personnes'); verif(s.code == 403, 'le stock ne voit pas les personnes')
     s.envoyer('?p=stock', 'compte_ajout', nom='x', login='pirate', role_id=1, person_id=5, mdp=MDP); verif('ne permet pas' in s.message(), 'création de compte refusée au stock', s)
     m = entrer(url, 'medecin1'); m.envoyer('?p=personne&id=5', 'note_ajout', id='5', type='Allergie', contenu='Pénicilline'); verif('Note médicale ajoutée' in m.message(), 'note médicale', m)
@@ -75,9 +75,9 @@ if mode == 'installer':
     k.lire('?p=securite'); verif(k.code == 403, 'sécurité interdite sans le droit')
     # Scan
     s.envoyer('?p=stock', 'stock_modif', id='1', nom='Couvertures', code='3017620422003', unite='pièces', seuil='10')
-    s.envoyer('?p=scan', 'scan', mode='entree', code='3017620422003', nombre='2'); verif('9 pièces' in s.page, 'scan entrée', s)
-    s.envoyer('?p=scan', 'scan', mode='sortie', code='"à&è-éà\'ééàà"', nombre='2'); verif('7 pièces' in s.page, 'scan avec une douchette en mode anglais', s)
-    s.envoyer('?p=scan', 'scan', mode='sortie', code='inconnu-1', nombre='1'); verif('Code inconnu' in s.page, 'code inconnu', s)
+    s.envoyer('?p=scan', 'scan', tiers='Cuisine', mode='entree', code='3017620422003', nombre='2'); verif('9 pièces' in s.page, 'scan entrée', s)
+    s.envoyer('?p=scan', 'scan', tiers='Cuisine', mode='sortie', code='"à&è-éà\'ééàà"', nombre='2'); verif('7 pièces' in s.page, 'scan avec une douchette en mode anglais', s)
+    s.envoyer('?p=scan', 'scan', tiers='Cuisine', mode='sortie', code='inconnu-1', nombre='1'); verif('Code inconnu' in s.page, 'code inconnu', s)
     s.envoyer('?p=stock', 'stock_ajout', nom='Eau', seuil='1', quantite='5'); s.envoyer('?p=etiquettes', 'stock_codes'); verif('data-qr="CA-000002"' in s.page, 'étiquettes', s)
     # Encyclopédie
     m.envoyer('?p=article-ecrire', 'article_enregistrer', id='0', version='0', titre='Fièvre', categorie='Médical', mots='température', contenu='## Que faire\n- Boire\n**Surveiller** <script>x</script>, voir [[Eau potable]]')
@@ -119,8 +119,8 @@ if mode == 'installer':
     s.envoyer('?p=apports', 'apport_accepter', id='1', recu='18', item_id='0', nom='Eau bis'); verif('déjà contrôlée' in s.message(), 'pas deux fois le même apport', s)
     s.envoyer('?p=apports', 'apport_refuser', id='2', motif='Rouillées'); a.lire('?p=personne&id=9'); verif('Refusé' in a.page and 'Dans le stock (18)' in a.page, 'suivi des apports sur la fiche', a)
     s.envoyer('?p=stock', 'stock_modif', id='3', nom='Eau 5 L', unite='bouteilles', seuil='0', conso='0.5'); verif(re.search(r'data-t="Reste"><span class="puce[^>]*>\d+ jour', s.page), 'jours restants', s)
-    s.envoyer('?p=stock', 'stock_mouvement', id='3', nombre='4', sens='entree', peremption='2020-01-01'); verif('Périmé le' in s.page, 'produit périmé signalé', s)
-    s.envoyer('?p=stock', 'stock_mouvement', id='3', nombre='5', sens='sortie'); verif('Périmé le' not in s.page and '17 bouteilles' in s.page, 'ce qui périme part en premier', s)
+    s.envoyer('?p=stock', 'stock_mouvement', id='3', nombre='4', sens='entree', tiers='Cuisine', peremption='2020-01-01'); verif('Périmé le' in s.page, 'produit périmé signalé', s)
+    s.envoyer('?p=stock', 'stock_mouvement', id='3', nombre='5', sens='sortie', tiers='Cuisine'); verif('Périmé le' not in s.page and '17 bouteilles' in s.page, 'ce qui périme part en premier', s)
     # Soins
     m.envoyer('?p=dossier&id=5', 'dossier_enregistrer', id='5', groupe='O+', allergies='Arachide'); m.envoyer('?p=dossier&id=5', 'constantes_ajout', id='5', temperature='37,2', tension='12/8'); m.envoyer('?p=dossier&id=5', 'constantes_ajout', id='5', temperature='38.4', pouls='88'); verif('Arachide' in m.page and '<polyline' in m.page and '38,4' in m.page, 'dossier et courbes', m)
     m.envoyer('?p=dossier&id=5', 'constantes_ajout', id='5', temperature='384'); verif('incorrecte' in m.message(), 'mesure impossible refusée', m)
@@ -135,8 +135,28 @@ if mode == 'installer':
     # Planning et appel général
     p.envoyer('?p=planning', 'creneau_ajout', person_id='2', poste_id='1', jour='2099-01-05', de='22:00', a='06:00', repete='jour', fois='3'); verif('3 créneaux' in p.message() and 'lendemain' in p.page, 'planning de nuit répété', p)
     p.envoyer('?p=planning', 'creneau_ajout', person_id='2', poste_id='1', jour='2099-01-06', de='05:00', a='09:00', repete='0', fois='1'); verif('déjà un créneau' in p.message(), 'deux créneaux en même temps refusés', p); a.lire('?p=tableau'); verif('Mes prochains créneaux' in a.page, 'mes créneaux', a)
-    a.envoyer('?p=appel', 'appel_lancer', motif='Exercice'); a.envoyer('?p=appel', 'appel_badge', id='1', code='CA-P-000005'); verif('Jeanne' in a.message() and 'vu' in a.message(), 'appel : badge scanné', a); a.envoyer('?p=appel', 'appel_finir', id='1'); verif('pas vue' in a.message(), 'appel terminé', a)
+    a.envoyer('?p=appel', 'appel_lancer', motif='Exercice'); a.envoyer('?p=appel', 'appel_badge', id='1', code='CA-P-000005'); verif('Jeanne' in a.message() and 'présent' in a.message(), 'appel : badge scanné', a); a.envoyer('?p=appel', 'appel_finir', id='1'); verif('pas vue' in a.message(), 'appel terminé', a)
     a.lire('?p=entrees&q=CA-P-000005'); verif('<h1>Jeanne' in a.page, 'badge : ouvre la fiche', a)
+    # Plan d'urgence
+    s.lire('?p=urgence'); verif(s.code == 403, 'le stock ne déclenche pas le plan'); a.envoyer('?p=urgence', 'urgence_lancer', id='1', precision='Feu cuisine', lieu='Parking nord'); verif('devraient être dans la base' in a.page and 'ÉVACUATION' in a.page, 'plan déclenché', a)
+    s.lire('?p=stock'); verif('ÉVACUATION' in s.page and 'Parking nord' in s.page, 'alerte sur les autres écrans', s); verif(json.loads(s.lire('?p=direct'))['urgence'] > 0, 'alerte en direct')
+    a.envoyer('?p=appel', 'appel_vu', id='2', person_id='5'); verif('Présents (1)' in a.page, 'présent coché', a); a.envoyer('?p=appel', 'appel_finir', id='2'); s.lire('?p=stock'); verif('ÉVACUATION' not in s.page, 'fin de l\'alerte', s); a.lire('?p=bord'); verif('Plan d&#039;urgence déclenché' in a.page, 'noté dans le journal de bord', a)
+    # Fiche d'appel
+    a.envoyer('?p=feuilles', 'appel2_creer', groupe='equipe:', quand='2026-12-29T08:00'); ids = re.findall(r'name="etat\[(\d+)\]" value="present"', a.page); verif(len(ids) >= 4, 'fiche ouverte', a); et = {f'etat[{i}]': 'present' for i in ids}; et['etat[4]'] = 'absent'; et['etat[3]'] = 'retard'; et['minutes[3]'] = '15'
+    a.envoyer('?p=feuille&id=1', 'appel2_valider', id='1', **et); verif('1 absent(s), 1 en retard' in a.message(), 'appel validé', a); a.lire('?p=personne&id=3'); verif('Retard 15 min' in a.page, 'retard sur la fiche', a)
+    a.envoyer('?p=feuilles', 'appel2_justifier', id='1', person_id='4', motif='Malade'); verif('Absences à justifier' not in a.page, 'absence justifiée', a); s.lire('?p=feuilles'); verif(s.code == 403, "le stock ne fait pas l'appel")
+    # Traçabilité
+    s.envoyer('?p=stock', 'stock_mouvement', id='1', nombre='1', sens='sortie'); verif('obligatoire' in s.message(), 'sortie refusée sans dire pour qui', s); s.envoyer('?p=scan', 'scan', mode='sortie', code='3017620422003', nombre='1'); verif('obligatoire' in s.message(), 'scan refusé sans dire pour qui', s)
+    s.envoyer('?p=scan', 'scan', mode='sortie', code='CA-P-000005', nombre='1'); verif('Pour : Jeanne' in s.message(), 'badge scanné : pour Jeanne', s); s.envoyer('?p=scan', 'scan', mode='sortie', code='3017620422003', nombre='1', tiers='5'); s.lire('?p=historique-stock&article=1'); verif('Jeanne Test (n° 5)' in s.page and 'Agent stock' in s.page, 'historique : qui et pour qui', s)
+    def scanner(poste, q, action, **d): # comme le téléphone : reste sur la page
+        poste.lire(q); d = dict(d, action=action, jeton=re.search(r'name="jeton" value="(\w+)"', poste.page)[1]); return json.loads(poste.o.open(urllib.request.Request(poste.url + q, urllib.parse.urlencode(d).encode(), {'Accept': 'application/json'})).read())
+    r = scanner(s, '?p=scan', 'scan', mode='entree', code='3017620422003', nombre='1', tiers='=Retour'); verif(r['ok'] and '+1 Couvertures' in r['article'] and '7 pièces' in r['detail'], 'scan en continu : ' + str(r)); r = scanner(s, '?p=scan', 'scan', mode='entree', code='999', nombre='1', tiers='Don'); verif(not r['ok'] and r['inconnu'] == '999', 'scan en continu : code inconnu')
+    c = s.o.open(s.url + '?p=historique-stock-csv').read().decode('utf-8-sig'); verif('Jeanne Test (n° 5)' in c and "'=Retour" in c, 'historique téléchargé'); s.lire('?p=flux'); verif('Fin prévue' in s.page and 'Couvertures' in s.page, 'flux', s)
+    # Inventaire
+    s.envoyer('?p=inventaires', 'inv_creer', nom='Inventaire essai', categorie=''); s.envoyer('?p=inventaire&id=1', 'inv_scan', id='1', code='3017620422003', nombre='5'); r = scanner(s, '?p=inventaire&id=1', 'inv_scan', id='1', code='3017620422003', nombre='1'); verif('Compté : 6' in r['detail'], 'inventaire : scans additionnés'); r = scanner(s, '?p=inventaire&id=1', 'inv_scan', id='1', code='NEUF-1', nombre='1'); verif(r.get('inconnu') == 'NEUF-1', 'inventaire : produit inconnu')
+    s.envoyer('?p=stock&code=NEUF-1', 'stock_ajout', nom='Savon', code='NEUF-1', seuil='0', quantite='0', retour='1'); verif('Inventaire essai' in s.page, 'produit créé puis retour à l\'inventaire', s); s.envoyer('?p=inventaire&id=1', 'inv_scan', id='1', code='NEUF-1', nombre='3'); s.envoyer('?p=inventaire&id=1', 'inv_compter', id='1', item_id='2', compte='5')
+    s.envoyer('?p=inventaire&id=1', 'inv_finir', id='1'); verif('2 correction(s)' in s.message(), 'inventaire terminé', s); s.lire('?p=stock'); verif('6 pièces' in s.page and 'Savon' in s.page, 'stock corrigé', s); s.lire('?p=historique-stock&type=inventaire'); verif('Correction d&#039;inventaire' in s.page and '−1' in s.page, 'corrections gardées dans l\'historique', s)
+    s.envoyer('?p=stock', 'stock_mouvement', id='1', nombre='1', sens='entree', tiers='Don')
     # Double vérification
     p.envoyer('?p=securite', 'secu_regles', inactivite='30', essais='5', mdp_min='10', a2f_oblige='on'); m.lire('?p=visites'); verif('oblige à activer' in m.page, 'double vérification obligatoire pour le médecin', m); p.lire('?p=profil')
     p.envoyer('?p=profil', 'a2f_preparer'); cle = re.search(r'secret=([A-Z2-7]+)', p.page)[1]; p.envoyer('?p=profil', 'a2f_activer', code='000000'); verif("n&#039;est pas bon" in p.page, 'mauvais code refusé', p)

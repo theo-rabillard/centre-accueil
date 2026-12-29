@@ -1,5 +1,16 @@
 # Nouveautés
 
+## 1.4.0 (29/12/2026)
+
+- **Plan d'urgence** : un bouton affiche l'alerte et la consigne sur tous les écrans, et lance l'appel de toute la base en direct (présents, absents qui devraient être là, personnes à l'extérieur)
+- **Fiches d'appel** par équipe, groupe, emplacement ou créneau du planning : présent, absent, retard, excusé, et absences à justifier
+- **Traçabilité du stock** : chaque entrée ou sortie dit obligatoirement pour qui ou d'où ça vient ; historique complet, filtrable et téléchargeable
+- **Scan avec téléphone et tablette** : en continu, avec bip et lampe ; ou en photo quand la connexion chiffrée est coupée
+- **Nouveau produit** enregistré directement quand un code est inconnu
+- **Inventaire** : comptage par scan ou à la main, écarts, puis correction du stock
+- **Flux du stock** : entrées, sorties et date de fin prévue
+- QR code dans Sécurité pour ouvrir le logiciel sur un téléphone
+
 ## 1.3.0 (29/12/2026)
 
 - **Menu horizontal** en haut de l'écran

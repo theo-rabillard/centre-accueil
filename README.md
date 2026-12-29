@@ -37,6 +37,8 @@ Les données sont sauvegardées avant chaque mise à jour.
 - **Apports** des arrivants, contrôlés par le stock ; péremption et jours restants
 - **Planning**, **badges** à QR code et **appel général**
 - **Sauvegardes** chiffrées chaque jour, sur clé USB ou Drive, et **double vérification**
+- **Plan d'urgence** avec alerte sur tous les écrans et appel en direct ; **fiches d'appel** par groupe
+- **Traçabilité du stock**, **inventaire** et **flux** ; scan avec téléphone, tablette ou douchette USB
 - **Postes** : conseil d'après l'ancien métier, et qui fait quoi
 - **Dossiers médicaux** chiffrés, réservés au rôle Médecin (l'administrateur ne les voit pas)
 - **Stock** : scan de codes-barres et QR codes (douchette USB ou caméra), étiquettes, alertes
@@ -72,7 +74,7 @@ Sans sauvegarde, garde au moins une copie de `config.json` (Windows) ou `.env` (
 2. Change le numéro dans `app/VERSION` et ajoute les nouveautés dans `CHANGELOG.md`.
 3. Envoie sur `main`. GitHub fabrique les installateurs, les essaie sous Windows et Linux, puis publie la version si tout est bon.
 
-Un changement de tables se fait dans un nouveau fichier `app/migrations/005_nom.sql`. Ne modifie jamais un fichier déjà publié.
+Un changement de tables se fait dans un nouveau fichier `app/migrations/006_nom.sql`. Ne modifie jamais un fichier déjà publié.
 
 ## Organisation
 

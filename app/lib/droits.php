@@ -3,6 +3,7 @@
 const DROITS = [
     'personnes.voir' => 'Voir les personnes', 'personnes.modifier' => 'Modifier les fiches des personnes', 'entrees' => 'Gérer les arrivées, sorties, départs et postes', 'medical' => 'Lire et écrire les dossiers médicaux',
     'stock.voir' => 'Voir le stock', 'stock.modifier' => 'Modifier et scanner le stock',
+    'appel' => 'Faire les fiches d\'appel',
     'planning.voir' => 'Voir le planning', 'planning.modifier' => 'Modifier le planning',
     'encyclo.voir' => "Lire l'encyclopédie", 'encyclo.modifier' => "Écrire dans l'encyclopédie",
     'bord.voir' => 'Lire le journal de bord', 'bord.ecrire' => 'Écrire dans le journal de bord',

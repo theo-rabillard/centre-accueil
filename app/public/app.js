@@ -44,3 +44,19 @@ document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') do
 document.querySelectorAll('[data-ligne]').forEach(function (b) { b.addEventListener('click', function () {
   var z = b.parentElement.querySelector('[data-lignes]'), n = z.lastElementChild.cloneNode(true); n.querySelectorAll('input').forEach(function (i) { i.value = ''; }); z.appendChild(n); n.querySelector('input').focus();
 }); });
+
+// Fiche d'appel : compte en direct.
+var fa = document.querySelector('form.feuille');
+if (fa) { var compter = function () { var n = { present: 0, absent: 0, retard: 0, excuse: 0 }; fa.querySelectorAll('.appel li').forEach(function (l) { var r = l.querySelector('input[type=radio]:checked'); if (r) { n[r.value]++; l.dataset.etat = r.value; } }); fa.querySelector('[data-compte]').textContent = n.present + ' présents · ' + n.absent + ' absents · ' + n.retard + ' retards · ' + n.excuse + ' excusés'; }; fa.addEventListener('change', compter); compter(); }
+// Filtre de nom dans l'appel général.
+document.querySelectorAll('[data-filtre]').forEach(function (f) { f.addEventListener('input', function () { var v = f.value.toLowerCase(); document.querySelectorAll('[data-nom]').forEach(function (l) { l.hidden = !l.dataset.nom.includes(v); }); }); });
+// Alerte d'urgence : tous les écrans ouverts la voient en quelques secondes, et l'appel se met à jour tout seul.
+var urg = document.querySelector('[data-urgence]'), dir = document.querySelector('[data-direct]');
+if (urg) setInterval(function () {
+  if (document.hidden || document.querySelector('dialog[open]')) return;
+  fetch('?p=direct', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (e) {
+    var a = document.activeElement, tape = a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.value && !a.dataset.camera;
+    if (String(e.urgence) !== urg.dataset.urgence) { if (!ecrit && !tape) location.reload(); else if (e.urgence && !document.querySelector('.urgence')) { var d = document.createElement('div'); d.className = 'urgence'; d.setAttribute('role', 'alert'); d.textContent = "PLAN D'URGENCE DÉCLENCHÉ. Enregistre ton travail et recharge la page."; document.querySelector('main').prepend(d); } }
+    else if (dir && String(e.vus) !== dir.dataset.direct && !tape) location.reload();
+  }).catch(function () {});
+}, dir ? 4000 : 8000);

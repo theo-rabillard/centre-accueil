@@ -79,6 +79,7 @@ function ecran_personne(array $moi): string {
         journal("A consulté le dossier médical n° $id"); $al = dossier_medical($id)['allergies']; if ($al !== '') $h .= '<div class="message erreur"><b>Allergies :</b> ' . e($al) . '</div>';
         $h .= notes_medicales($id) . dlg('note', 'Ajouter une note médicale', 'note_ajout', cache('id', $id) . choix('type', 'Type', array_combine(TYPES_NOTE, TYPES_NOTE)) . '<label class="champ"><span>Note</span><textarea name="contenu" rows="6" maxlength="8000" required></textarea></label>', 'Ajouter');
     }
+    if (peut($moi, 'appel', 'entrees')) $h .= assiduite($id);
     $h .= apports_personne($id); if ($entrees && !$p['sortie']) $h .= dlg('app', 'Ce que la personne apporte', 'apport_ajout', cache('id', $id) . champs_apport(), 'Transmettre au stock');
     $h .= parcours($id) . $fen;
     if ($peut) $h .= dlg('modif', 'Modifier la fiche', 'personne_modif', cache('id', $id) . champs_personne($p), 'Enregistrer');

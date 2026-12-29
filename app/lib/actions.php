@@ -4,7 +4,8 @@ function agir(string $a, array $moi): string {
     // Droit demandé par chaque action ('' = toute personne connectée).
     $d = ['deconnexion' => '', 'mon_mdp' => '', 'confirmer' => '', 'a2f_preparer' => '', 'a2f_activer' => '', 'a2f_retirer' => '',
         'personne_modif' => 'personnes.modifier', 'note_ajout' => 'medical', 'visite_enregistrer' => 'medical', 'dossier_enregistrer' => 'medical', 'constantes_ajout' => 'medical', 'traitement_ajout' => 'medical', 'traitement_arreter' => 'medical', 'prise' => 'medical', 'rdv_ajout' => 'medical', 'rdv_fait' => 'medical',
-        'apport_ajout' => 'entrees', 'appel_lancer' => 'entrees', 'appel_vu' => 'entrees', 'appel_badge' => 'entrees', 'appel_finir' => 'entrees', 'creneau_ajout' => 'planning.modifier', 'creneau_suppr' => 'planning.modifier', 'apport_accepter' => 'stock.modifier', 'apport_refuser' => 'stock.modifier', 'lot_jeter' => 'stock.modifier',
+        'apport_ajout' => 'entrees', 'appel_lancer' => 'entrees', 'appel_vu' => 'entrees', 'appel_badge' => 'entrees', 'appel_finir' => 'entrees', 'creneau_ajout' => 'planning.modifier', 'creneau_suppr' => 'planning.modifier', 'apport_accepter' => 'stock.modifier', 'apport_refuser' => 'stock.modifier', 'lot_jeter' => 'stock.modifier', 'inv_creer' => 'stock.modifier', 'inv_scan' => 'stock.modifier', 'inv_compter' => 'stock.modifier', 'inv_annuler' => 'stock.modifier', 'inv_finir' => 'stock.modifier',
+        'appel2_creer' => 'appel', 'appel2_valider' => 'appel', 'appel2_justifier' => 'appel', 'urgence_lancer' => 'entrees', 'plan_ajout' => 'systeme', 'plan_modif' => 'systeme',
         'sauve_faire' => 'systeme', 'sauve_regler' => 'systeme', 'sauve_restaurer' => 'systeme',
         'personne_ajout' => 'entrees', 'personne_sortie' => 'entrees', 'personne_retour' => 'entrees', 'dehors_sortie' => 'entrees', 'dehors_retour' => 'entrees', 'visite_demander' => 'entrees', 'poste_donner' => 'entrees', 'poste_ajout' => 'entrees', 'poste_modif' => 'entrees',
         'stock_ajout' => 'stock.modifier', 'stock_modif' => 'stock.modifier', 'stock_mouvement' => 'stock.modifier', 'scan' => 'stock.modifier', 'stock_codes' => 'stock.modifier',
@@ -19,6 +20,9 @@ function agir(string $a, array $moi): string {
     if (str_starts_with($a, 'a2f_')) return actions_a2f($a, $moi);
     exiger(!a2f_demandee($moi) || $d === '', 'Active d\'abord la double vérification dans « Mon compte ».');
     if (str_starts_with($a, 'sauve_')) return actions_sauvegarde($a, $moi);
+    if (str_starts_with($a, 'inv_')) return actions_inventaire($a, $moi, $id);
+    if (str_starts_with($a, 'appel2_')) return actions_feuilles($a, $moi, $id);
+    if (str_starts_with($a, 'urgence_') || str_starts_with($a, 'plan_')) return actions_urgence($a, $moi, $id);
     if (str_starts_with($a, 'apport_')) return actions_apports($a, $moi, $id);
     if (str_starts_with($a, 'appel_') || $d === 'planning.modifier') return actions_planning($a, $moi, $id);
     if ($d === 'medical' && !in_array($a, ['note_ajout', 'visite_enregistrer'], true)) return actions_sante($a, $moi, $id);

@@ -1,0 +1,25 @@
+<?php
+// Plan d'urgence : alerte sur tous les écrans et appel de tout le monde en direct.
+function urgence_en_cours(): ?array { static $a = false; if ($a === false) $a = q("SELECT a.*, u.nom qui FROM appels a JOIN users u ON u.id=a.user_id WHERE a.fini IS NULL AND a.urgence<>'' ORDER BY a.id DESC LIMIT 1")->fetch() ?: null; return $a; }
+function bandeau_urgence(array $moi): string {
+    $a = urgence_en_cours(); if (!$a) return '';
+    return '<div class="urgence" role="alert"><div><b>' . e(mb_strtoupper($a['urgence'])) . '</b> · déclenché à ' . date('H:i', strtotime($a['le'])) . ' par ' . e($a['qui']) . '<p>' . nl2br(e($a['consigne'])) . '</p>' . ($a['lieu'] ? '<p>Rassemblement : <b>' . e($a['lieu']) . '</b></p>' : '') . '</div>' . (peut($moi, 'entrees') ? '<a class="bouton" href="?p=appel">Voir l\'appel</a>' : '') . '</div>';
+}
+function ecran_urgence(array $moi): string {
+    $l = db()->query('SELECT * FROM plans ORDER BY nom')->fetchAll(); $h = entete('Plan d\'urgence', peut($moi, 'systeme') ? bouton_dialogue('ajout', 'Ajouter un plan', 'ton') : ''); $d = '';
+    if (urgence_en_cours()) return $h . '<p class="vide">Un plan d\'urgence est déjà déclenché.</p><p class="milieu"><a class="bouton plein" href="?p=appel">Voir l\'appel en direct</a></p>';
+    $h .= '<p class="aide">Déclencher un plan affiche l\'alerte sur tous les écrans connectés et lance l\'appel de toute la base. En cas de vrai danger, appelle d\'abord les secours : 18, 15 ou 112.</p><div class="grille">'; $ch = fn($x = []) => saisie('nom', 'Nom *', $x['nom'] ?? '', 'required maxlength="80"') . saisie('lieu', 'Point de rassemblement', $x['lieu'] ?? '', 'maxlength="190" placeholder="Parking nord…"') . '<label class="champ"><span>Consigne affichée à tout le monde *</span><textarea name="consigne" rows="5" maxlength="1000" required>' . e($x['consigne'] ?? '') . '</textarea></label>';
+    foreach ($l as $x) { $n = $x['id']; $h .= '<section><h2>' . e($x['nom']) . '</h2><p>' . nl2br(e($x['consigne'])) . '</p><p class="aide">Rassemblement : ' . e($x['lieu'] ?: 'pas encore réglé') . '</p><div class="boutons">' . bouton_dialogue("go$n", 'Déclencher', 'danger') . (peut($moi, 'systeme') ? bouton_dialogue("ed$n", 'Modifier', 'texte') : '') . '</div></section>';
+        $d .= dlg("go$n", 'Déclencher : ' . $x['nom'], 'urgence_lancer', cache('id', $n) . '<p>L\'alerte s\'affiche tout de suite sur tous les écrans connectés.</p>' . saisie('precision', 'Précision', '', 'maxlength="190" placeholder="Feu au bâtiment B…"') . saisie('lieu', 'Point de rassemblement', $x['lieu'], 'maxlength="190"') . '<label class="case"><input type="checkbox" name="exercice"> C\'est un exercice</label>', 'Déclencher maintenant'); if (peut($moi, 'systeme')) $d .= dlg("ed$n", 'Modifier le plan', 'plan_modif', cache('id', $n) . $ch($x), 'Enregistrer'); }
+    return $h . '</div>' . $d . (peut($moi, 'systeme') ? dlg('ajout', 'Ajouter un plan', 'plan_ajout', $ch(), 'Ajouter') : '');
+}
+function creer_appel(array $moi, string $motif, string $urgence = '', string $consigne = '', string $lieu = ''): int {
+    $c = db()->query('SELECT * FROM appels WHERE fini IS NULL ORDER BY id DESC LIMIT 1')->fetch(); exiger(!$c || ($urgence !== '' && $c['urgence'] === ''), 'Un appel est déjà en cours.'); db()->beginTransaction();
+    if ($c) q('UPDATE appels SET fini=NOW() WHERE id=?', [$c['id']]); // une urgence passe avant un simple contrôle
+    q('INSERT INTO appels (motif,urgence,consigne,lieu,user_id) VALUES (?,?,?,?,?)', [$motif, $urgence, $consigne, $lieu, $moi['id']]); $id = (int)db()->lastInsertId(); q('INSERT INTO appel_personnes (appel_id,person_id,dehors) SELECT ?, id, dehors IS NOT NULL FROM people WHERE sortie IS NULL', [$id]);
+    if ($urgence !== '') q("INSERT INTO bord (niveau,titre,texte,user_id) VALUES ('urgent',?,?,?)", [mb_substr("Plan d'urgence déclenché : $urgence", 0, 160), trim("$motif\n$consigne" . ($lieu ? "\nRassemblement : $lieu" : '')), $moi['id']]); db()->commit(); return $id;
+}
+function actions_urgence(string $a, array $moi, int $id): string {
+    if ($a === 'urgence_lancer') { $x = q('SELECT * FROM plans WHERE id=?', [$id])->fetch(); exiger((bool)$x, 'Plan introuvable.'); $e = isset($_POST['exercice']); $n = ($e ? 'Exercice : ' : '') . $x['nom']; creer_appel($moi, mb_substr($n . (($p = post('precision')) !== '' ? ", $p" : ''), 0, 190), mb_substr($n, 0, 80), mb_substr(($p !== '' ? "$p\n" : '') . $x['consigne'], 0, 1000), post('lieu')); journal("A DÉCLENCHÉ LE PLAN D'URGENCE : $n"); return '?p=appel'; }
+    $v = [post('nom', 80), post('consigne', 1000), post('lieu')]; exiger($v[0] !== '' && $v[1] !== '', 'Le nom et la consigne sont obligatoires.'); exiger(!q('SELECT 1 FROM plans WHERE nom=? AND id<>?', [$v[0], $id])->fetch(), 'Ce plan existe déjà.'); if ($a === 'plan_ajout') q('INSERT INTO plans (nom,consigne,lieu) VALUES (?,?,?)', $v); else q('UPDATE plans SET nom=?,consigne=?,lieu=? WHERE id=?', [...$v, $id]); journal("A enregistré le plan d'urgence « {$v[0]} »"); message('Plan enregistré.'); return '?p=urgence';
+}

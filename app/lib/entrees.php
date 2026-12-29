@@ -31,7 +31,7 @@ function ecran_entrees(array $moi): string {
     if (lire('q') !== '' && preg_match('/^CA-?P-?\d+$/i', $c = nettoyer_code(lire('q'))) && q('SELECT 1 FROM people WHERE id=?', [code_personne($c)])->fetch()) aller('?p=personne&id=' . code_personne($c)); // badge scanné
     $k = isset($f[lire('f')]) ? lire('f') : 'base'; $r = lire('q'); $p = []; $w = $f[$k][1];
     if ($r !== '') { $l = '%' . addcslashes($r, '%_\\') . '%'; $w .= " AND (CONCAT(prenom,' ',nom,' ',prenom) LIKE ? OR matricule LIKE ? OR famille LIKE ? OR id=?)"; $p = [$l, $l, $l, ctype_digit($r) ? $r : 0]; }
-    $h = entete('Entrées et sorties', '<div class="boutons"><a class="bouton ton" href="?p=appel">Appel général</a><a class="bouton plein" href="?p=arrivee">Nouvel arrivant</a></div>') . '<div class="onglets">';
+    $h = entete('Entrées et sorties', '<div class="boutons"><a class="bouton danger" href="?p=urgence">Plan d\'urgence</a><a class="bouton ton" href="?p=appel">Appel général</a><a class="bouton plein" href="?p=arrivee">Nouvel arrivant</a></div>') . '<div class="onglets">';
     foreach ($f as $x => [$t, $c]) $h .= '<a href="' . url(['p' => 'entrees', 'f' => $x]) . '"' . ($x === $k ? ' class="actif"' : '') . '>' . e($t) . ' (' . db()->query("SELECT COUNT(*) FROM people WHERE $c")->fetchColumn() . ')</a>';
     $h .= '</div><form class="recherche" method="get">' . cache('p', 'entrees') . cache('f', $k) . '<input type="search" name="q" value="' . e($r) . '" placeholder="Nom, numéro, groupe, ou scanne un badge" autofocus aria-label="Rechercher"><button class="ton">Rechercher</button></form>';
     $l = q("SELECT * FROM people WHERE $w ORDER BY {$f[$k][2]} LIMIT 300", $p)->fetchAll(); $d = '';
