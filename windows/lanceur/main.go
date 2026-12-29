@@ -84,6 +84,7 @@ func main() {
 	}
 	_ = os.MkdirAll(chemin("journaux", "sessions"), 0o700)
 	_ = os.MkdirAll(chemin("maj"), 0o700)
+	_ = os.MkdirAll(chemin("sauvegardes"), 0o700)
 	if f, e := journal("lanceur.log"); e == nil {
 		log.SetOutput(f)
 	}
@@ -175,7 +176,7 @@ func lancer(mode string) error {
 		return err
 	}
 	env := append(os.Environ(), "DB_HOST=127.0.0.1", "DB_PORT="+strconv.Itoa(pdb), "DB_NAME=centre", "DB_USER=centre",
-		"DB_PASS="+cfg.DBPass, "APP_KEY="+cfg.AppKey, "TZ=Europe/Paris", "DB_CA="+chemin("donnees", "ca.pem"), "PHPRC="+chemin("journaux"), "CENTRE_MAJ="+chemin("maj"))
+		"DB_PASS="+cfg.DBPass, "APP_KEY="+cfg.AppKey, "TZ=Europe/Paris", "DB_CA="+chemin("donnees", "ca.pem"), "PHPRC="+chemin("journaux"), "CENTRE_MAJ="+chemin("maj"), "CENTRE_SAUVEGARDES="+chemin("sauvegardes"))
 	envRoot := append(append([]string{}, env...), "DB_ROOT="+cfg.DBRoot)
 	if err := ecrirePHPIni(); err != nil {
 		return err
@@ -241,25 +242,25 @@ func lancer(mode string) error {
 	}
 	defer fermerSite()
 	// (Re)démarre le site. S'il ne marche pas sur le réseau, il reste au moins sur cet ordinateur.
-	demarrerSite := func(reseau bool) error {
+	demarrerSite := func(v choixReseau) error {
 		fermerSite()
 		var ips []string
-		etat := etatReseau{Adresses: []string{}}
-		if reseau {
+		etat := etatReseau{Adresses: []string{}, Chiffre: v.Chiffre}
+		if v.Actif {
 			if ips = adressesLocales(); len(ips) == 0 {
 				etat.Erreur = "Cet ordinateur n'est relié à aucun réseau local pour le moment."
 			}
 		}
 		ipsActuelles = ips
 		for {
-			urls, err := ecrireCaddyfile(port, ips)
+			urls, err := ecrireCaddyfile(port, ips, v.Chiffre)
 			if err == nil {
 				site = exec.Command(filepath.Join(prog, "php", "frankenphp.exe"), "run", "--adapter", "caddyfile", "--config", chemin("journaux", "Caddyfile"))
 				site.Env = env
 				if finSite, err = demarrer(site, "site.log"); err != nil {
 					site = nil
 				} else if err = sitePret(port); err == nil {
-					etat.Actif = reseau && etat.Erreur == ""
+					etat.Actif = v.Actif && etat.Erreur == ""
 					etat.Adresses = append(etat.Adresses, urls...)
 					etat.ecrire()
 					return nil
@@ -285,6 +286,8 @@ func lancer(mode string) error {
 		ouvrir(url)
 	}
 	go surveillerMaj(version)
+	go surveillerDisques()
+	go sauvegardesAuto(env)
 
 	stop := make(chan struct{})
 	go func() { syscall.WaitForSingleObject(syscall.Handle(arret), syscall.INFINITE); close(stop) }()
@@ -303,10 +306,10 @@ func lancer(mode string) error {
 		case <-tour.C:
 			v := reseauVoulu()
 			// L'adresse de l'ordinateur peut changer (autre Wi-Fi, box redémarrée).
-			if v != reseau || (v && n%30 == 0 && strings.Join(adressesLocales(), " ") != strings.Join(ipsActuelles, " ")) {
+			if v != reseau || (v.Actif && n%30 == 0 && strings.Join(adressesLocales(), " ") != strings.Join(ipsActuelles, " ")) {
 				time.Sleep(1500 * time.Millisecond) // laisse finir la page qui a demandé le changement
 				reseau = v
-				log.Print("Reseau local : ", v)
+				log.Printf("Reseau local : %+v", v)
 				if err := demarrerSite(v); err != nil {
 					return err
 				}
@@ -378,7 +381,7 @@ func ecrirePHPIni() error {
 	s := func(p string) string { return `"` + filepath.ToSlash(p) + `"` }
 	return os.WriteFile(chemin("journaux", "php.ini"), []byte("extension_dir="+s(filepath.Join(prog, "php", "ext"))+
 		"\nextension=mbstring\nextension=openssl\nextension=pdo_mysql\ndisplay_errors=Off\nlog_errors=On\nerror_log="+s(chemin("journaux", "php.log"))+
-		"\nexpose_php=Off\nupload_max_filesize=6M\npost_max_size=8M\nsession.save_path="+s(chemin("journaux", "sessions"))+"\n"), 0o600)
+		"\nexpose_php=Off\nupload_max_filesize=512M\npost_max_size=520M\nsession.save_path="+s(chemin("journaux", "sessions"))+"\n"), 0o600)
 }
 
 func journal(n string) (*os.File, error) {

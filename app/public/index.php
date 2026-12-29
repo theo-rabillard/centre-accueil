@@ -1,6 +1,6 @@
 <?php
 // Point d'entrée unique : installation, connexion, puis écrans selon l'accès.
-foreach (['base', 'droits', 'vue', 'maj', 'actions', 'pages', 'admin', 'stock', 'encyclo', 'bord', 'entrees'] as $f) require __DIR__ . "/../lib/$f.php";
+foreach (['base', 'droits', 'vue', 'maj', 'actions', 'pages', 'admin', 'stock', 'encyclo', 'bord', 'entrees', 'sante', 'planning', 'apports', 'a2f', 'sauvegarde'] as $f) require __DIR__ . "/../lib/$f.php";
 ini_set('display_errors', '0');
 header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 header('X-Content-Type-Options: nosniff'); header('Permissions-Policy: camera=(self), microphone=(), geolocation=()'); header('Referrer-Policy: same-origin'); header('Cache-Control: no-store');
@@ -38,16 +38,18 @@ try {
     $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : 'tableau';
     if ($p === 'vivant') { http_response_code(204); exit; } // garde la session ouverte pendant qu'on écrit
     if ($p === 'maj-etat' && peut($moi, 'systeme')) { $m = maj_etat(); header('Content-Type: application/json'); echo json_encode(['version' => version(), 'phase' => $m['phase'], 'erreur' => $m['erreur']]); exit; }
+    if (a2f_demandee($moi) && !in_array($p, ['profil', 'plus'], true)) aller('?p=profil#a2f');
     if ($p === 'image' && peut($moi, 'encyclo.voir')) envoyer_image();
     if ($p === 'journal') $p = 'activite'; // ancienne adresse
     [$menu, $droit] = SOUS_ECRANS[$p] ?? [$p, null];
     if (isset(SOUS_ECRANS[$p]) ? ($droit !== '' && !peut($moi, $droit)) : !isset(menu($moi)[$p])) { http_response_code(403); page('Accès refusé', entete('Accès refusé') . '<p class="vide">Ton rôle ne permet pas d\'ouvrir cette page.</p>', $moi); exit; }
     $titre = ECRANS[$menu][0] ?? 'Plus';
-    if (ecran_admin($p)) {
+    if (ecran_admin($p) || ecran_admin($menu)) {
         if (!admin_ouvert()) { http_response_code(403); page($titre, ecran_admin_bloque(), $moi, $p); exit; }
-        if (!admin_confirme()) { page($titre, ecran_confirmer($moi, $p), $moi, $p); exit; }
+        if (!admin_confirme()) { page($titre, ecran_confirmer($moi, $menu), $moi, $p); exit; }
         $_SESSION['confirme'] = time();
     }
+    if ($p === 'sauvegarde-fichier') envoyer_sauvegarde();
     $_SESSION['saisie_page'] = $_SESSION['saisie'] ?? null; unset($_SESSION['saisie']);
     try { $c = ('ecran_' . str_replace('-', '_', $p))($moi); } catch (Refus $x) { http_response_code(404); $c = entete('Introuvable') . '<p class="vide">' . e($x->getMessage()) . '</p>'; }
     unset($_SESSION['saisie_page']);
@@ -58,13 +60,22 @@ try {
 }
 
 function connexion(bool $poste): void {
-    $login = '';
+    $login = ''; $a = $_SESSION['a2f'] ?? null; if ($a && ($a['le'] < time() - 300 || ($_GET['p'] ?? '') === 'annuler')) { unset($_SESSION['a2f']); $a = null; }
+    if ($a) { // deuxième étape : le code du téléphone
+        if ($poste) try {
+            verifier_jeton(); $u = q('SELECT * FROM users WHERE id=? AND actif=1', [$a['uid']])->fetch(); exiger($u && $u['totp'] !== null && hash_equals($a['empreinte'], hash('sha256', $u['pass_hash'])), 'Recommence la connexion.'); exiger(!trop_d_essais($u['login']), 'Trop d\'essais. Attends 5 minutes.');
+            if (!verifier_a2f($u, post('code', 20))) { q('INSERT INTO login_failures (login) VALUES (?)', [$u['login']]); throw new Refus('Code incorrect ou déjà utilisé.'); }
+            q('DELETE FROM login_failures WHERE login=?', [$u['login']]); ouvrir_session($u); journal('S\'est connecté avec la double vérification', $u); aller('?p=tableau');
+        } catch (Refus $x) { message($x->getMessage(), true); }
+        page('Connexion', '<div class="boite"><img src="logo.svg" alt=""><h1>Double vérification</h1><p>Tape le code affiché par l\'appli de ton téléphone, ou un code de secours.</p>' . ouvrir_form('code') . saisie('code', 'Code', '', 'required autofocus autocomplete="one-time-code" maxlength="20"') . '<button class="plein large">Continuer</button></form><p><a href="?p=annuler">Revenir à la connexion</a></p></div>'); return;
+    }
     if ($poste) try {
         verifier_jeton(); $login = mb_strtolower(post('login', 60));
         exiger(!trop_d_essais($login), 'Trop d\'essais. Attends 5 minutes.');
         $u = q('SELECT * FROM users WHERE login=? AND actif=1', [$login])->fetch();
         $ok = password_verify((string)($_POST['mdp'] ?? ''), $u['pass_hash'] ?? password_hash('x', PASSWORD_DEFAULT));
         if (!$u || !$ok) { q('INSERT INTO login_failures (login) VALUES (?)', [$login]); throw new Refus('Identifiant ou mot de passe incorrect.'); }
+        if ($u['totp'] !== null) { session_regenerate_id(true); $_SESSION['a2f'] = ['uid' => $u['id'], 'le' => time(), 'empreinte' => hash('sha256', $u['pass_hash'])]; aller('?'); }
         q('DELETE FROM login_failures WHERE login=?', [$login]);
         ouvrir_session($u); journal('S\'est connecté', $u); aller('?p=tableau');
     } catch (Refus $x) { message($x->getMessage(), true); }
@@ -79,7 +90,8 @@ function installation(bool $poste): void {
     if ($poste) {
         foreach ($v as $k => $_) $v[$k] = post($k, 120);
         try {
-            verifier_jeton(); $l = mb_strtolower($v['login']); $m = (string)($_POST['mdp'] ?? '');
+            verifier_jeton(); if (($_POST['action'] ?? '') === 'restaurer') { $m = restaurer(fichier_restaure(), (string)($_POST['mdp'] ?? '')); journal("A restauré la sauvegarde du {$m['le']} à l'installation"); $_SESSION = []; message('Restauration terminée. Connecte-toi avec un compte de la sauvegarde.'); aller('?'); }
+            $l = mb_strtolower($v['login']); $m = (string)($_POST['mdp'] ?? '');
             exiger(!in_array(false, $tests, true), 'Une vérification a échoué. Relance le fichier d\'installation.');
             exiger($v['centre'] !== '' && $v['nom'] !== '' && $v['prenom'] !== '', 'Remplis le nom du centre, ton prénom et ton nom.'); verifier_login($l); $places = entier('places'); verifier_mdp($m);
             exiger($m === ($_POST['mdp2'] ?? ''), 'Les deux mots de passe sont différents.');
@@ -94,5 +106,5 @@ function installation(bool $poste): void {
     $t = ''; foreach ($tests as $k => $ok) $t .= '<li><span>' . $k . '</span><span class="puce' . ($ok ? '' : ' rouge') . '">' . ($ok ? 'OK' : 'Problème') . '</span></li>';
     page('Installation', '<div class="boite grande"><img src="logo.svg" alt=""><h1>Bienvenue</h1><p>Encore quelques réglages et le logiciel est prêt.</p><ul class="liste">' . $t . '</ul>' . ouvrir_form('installer')
         . '<h2>Ton centre</h2><div class="deux">' . saisie('centre', 'Nom du centre', $v['centre'], 'required maxlength="80"') . saisie('places', 'Nombre de places', $v['places'], 'type="number" min="0" max="1000000" required') . '</div><h2>Compte administrateur</h2><div class="deux">'
-        . saisie('prenom', 'Ton prénom', $v['prenom'], 'required maxlength="60"') . saisie('nom', 'Ton nom', $v['nom'], 'required maxlength="60"') . saisie('login', 'Identifiant', $v['login'], 'required maxlength="60" autocapitalize="none"') . saisie('mdp', 'Mot de passe', '', 'type="password" required minlength="10" autocomplete="new-password"', '10 caractères minimum.') . saisie('mdp2', 'Confirme le mot de passe', '', 'type="password" required minlength="10" autocomplete="new-password"') . '</div><button class="plein large">Terminer l\'installation</button></form></div>');
+        . saisie('prenom', 'Ton prénom', $v['prenom'], 'required maxlength="60"') . saisie('nom', 'Ton nom', $v['nom'], 'required maxlength="60"') . saisie('login', 'Identifiant', $v['login'], 'required maxlength="60" autocapitalize="none"') . saisie('mdp', 'Mot de passe', '', 'type="password" required minlength="10" autocomplete="new-password"', '10 caractères minimum.') . saisie('mdp2', 'Confirme le mot de passe', '', 'type="password" required minlength="10" autocomplete="new-password"') . '</div><button class="plein large">Terminer l\'installation</button></form><details><summary>J\'ai déjà une sauvegarde</summary>' . str_replace('<form ', '<form enctype="multipart/form-data" ', ouvrir_form('restaurer')) . '<label class="champ"><span>Fichier .centre</span><input type="file" name="fichier" accept=".centre" required></label>' . saisie('mdp', 'Mot de passe de la sauvegarde', '', 'type="password" required autocomplete="off"') . '<button class="plein large">Restaurer</button></form></details></div>');
 }

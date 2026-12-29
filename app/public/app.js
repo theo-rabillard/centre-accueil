@@ -37,3 +37,10 @@ setInterval(function () { if (ecrit && Date.now() - ecrit < 240000) fetch('?p=vi
 if (document.querySelector('[data-recharge]')) setTimeout(function essai() {
   fetch('?p=vivant', { cache: 'no-store' }).then(function () { location.href = '?p=securite'; }).catch(function () { setTimeout(essai, 1000); });
 }, 4000);
+
+// Menus déroulants du haut : un seul ouvert, et ils se ferment quand on clique ailleurs ou avec Échap.
+document.addEventListener('click', function (ev) { document.querySelectorAll('nav.haut details[open]').forEach(function (d) { if (!d.contains(ev.target)) d.open = false; }); });
+document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') document.querySelectorAll('nav.haut details[open]').forEach(function (d) { d.open = false; d.querySelector('summary').focus(); }); });
+document.querySelectorAll('[data-ligne]').forEach(function (b) { b.addEventListener('click', function () {
+  var z = b.parentElement.querySelector('[data-lignes]'), n = z.lastElementChild.cloneNode(true); n.querySelectorAll('input').forEach(function (i) { i.value = ''; }); z.appendChild(n); n.querySelector('input').focus();
+}); });

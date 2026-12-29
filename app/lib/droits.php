@@ -3,6 +3,7 @@
 const DROITS = [
     'personnes.voir' => 'Voir les personnes', 'personnes.modifier' => 'Modifier les fiches des personnes', 'entrees' => 'Gérer les arrivées, sorties, départs et postes', 'medical' => 'Lire et écrire les dossiers médicaux',
     'stock.voir' => 'Voir le stock', 'stock.modifier' => 'Modifier et scanner le stock',
+    'planning.voir' => 'Voir le planning', 'planning.modifier' => 'Modifier le planning',
     'encyclo.voir' => "Lire l'encyclopédie", 'encyclo.modifier' => "Écrire dans l'encyclopédie",
     'bord.voir' => 'Lire le journal de bord', 'bord.ecrire' => 'Écrire dans le journal de bord',
     'missions.voir' => 'Lire les missions', 'missions.modifier' => 'Créer et modifier les missions',
@@ -25,7 +26,8 @@ function zone(): string {
     return $z === 'local' ? 'local' : 'reseau';
 }
 function admin_niveau(): string { $n = reglage('admin_acces', 'local'); return isset(NIVEAUX_ADMIN[$n]) ? $n : 'local'; }
-function admin_ouvert(): bool { $n = admin_niveau(); return $n === 'reseau' || ($n === 'local' && zone() === 'local'); }
+// Sans connexion chiffrée, la zone admin reste fermée depuis le réseau : le mot de passe passerait en clair.
+function admin_ouvert(): bool { $n = admin_niveau(); return ($n === 'reseau' && (zone() === 'local' || !empty($_SERVER['HTTPS']))) || ($n === 'local' && zone() === 'local'); }
 function admin_confirme(): bool { return time() - ($_SESSION['confirme'] ?? 0) < 600; }
 
 // Raccourci « Rouvrir la zone admin » : il dépose un fichier que seul cet ordinateur peut créer.
@@ -51,5 +53,5 @@ function confirmer(array $moi): string {
 function ecran_admin_bloque(): string {
     return entete('Zone admin bloquée') . '<p class="vide">' . (admin_niveau() === 'ferme'
         ? "La zone admin est fermée. Pour la rouvrir, va sur l'ordinateur où le logiciel est installé et lance " . (maj_windows() ? 'le raccourci « Rouvrir la zone admin » du menu Démarrer.' : 'la commande <code>bash ~/centre-accueil/rouvrir-admin.sh</code>.')
-        : "La zone admin s'ouvre seulement sur l'ordinateur où le logiciel est installé.") . '</p>';
+        : (admin_niveau() === 'reseau' ? 'La connexion chiffrée est coupée : la zone admin ne s\'ouvre alors que' : "La zone admin s'ouvre seulement") . " sur l'ordinateur où le logiciel est installé.") . '</p>';
 }

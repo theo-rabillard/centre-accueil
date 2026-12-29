@@ -28,7 +28,9 @@ if ! "${D[@]}" compose version >/dev/null 2>&1; then
   "${D[@]}" compose version >/dev/null 2>&1 || stop "le module Docker Compose n'a pas pu etre installe."
 fi
 
-mkdir -p "$DOSSIER/sauvegardes"; chmod 700 "$DOSSIER"; cd "$DOSSIER"
+mkdir -p "$DOSSIER/sauvegardes/logiciel"; chmod 700 "$DOSSIER";
+# Le site ecrit ici depuis son conteneur ; le dossier parent reste ferme aux autres comptes
+chmod 1777 "$DOSSIER/sauvegardes/logiciel" 2>/dev/null || true; cd "$DOSSIER"
 ANCIENNE=""; [ -f app/VERSION ] && ANCIENNE="$(cat app/VERSION)"
 if [ -n "$ANCIENNE" ] && [ "$ANCIENNE" != "$VERSION" ] && [ "$(printf '%s\n%s\n' "$ANCIENNE" "$VERSION" | sort -V | tail -1)" = "$ANCIENNE" ]; then
   stop "la version $ANCIENNE est deja installee, plus recente que $VERSION."
@@ -76,7 +78,7 @@ dire "Demarrage (quelques minutes la premiere fois)"
 "${D[@]}" compose build
 "${D[@]}" compose up -d db
 # Toujours recreer le site : sinon Docker peut garder l'ancienne version en marche
-"${D[@]}" compose up -d --force-recreate web
+"${D[@]}" compose up -d --force-recreate web taches
 "${D[@]}" compose exec -T web php /var/www/centre/bin/migrer.php || stop "les tables n'ont pas pu etre mises a jour."
 [ "$("${D[@]}" compose exec -T web cat /var/www/centre/VERSION)" = "$VERSION" ] || stop "l'ancienne version tourne encore. Relance ce fichier."
 

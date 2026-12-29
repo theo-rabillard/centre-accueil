@@ -80,11 +80,11 @@ jobs:
         run: |
           $d = "$env:ProgramData\CentreAccueil"
           Get-ChildItem $d, "$d\sauvegardes", "$d\maj" -ErrorAction SilentlyContinue | Format-Table Name, Length, LastWriteTime
-          foreach ($f in 'lanceur.log','php.log','site.log','mysql.log') { "===== $f"; Get-Content "$d\journaux\$f" -Tail 60 -ErrorAction SilentlyContinue }
+          foreach ($f in 'lanceur.log','php.log','sauvegardes.log','site.log','mysql.log') { "===== $f"; Get-Content "$d\journaux\$f" -Tail 60 -ErrorAction SilentlyContinue }
 
   essai-anciennes-versions:
     needs: fabriquer
-    strategy: { fail-fast: false, matrix: { ancienne: ["1.0.1", "1.1.0"] } }
+    strategy: { fail-fast: false, matrix: { ancienne: ["1.0.1", "1.1.0", "1.2.0"] } }
     runs-on: windows-latest
     timeout-minutes: 30
     env: { CENTRE_ACCUEIL_MAJ: "http://127.0.0.1:9000" }
@@ -130,6 +130,10 @@ jobs:
           python3 tests/essai.py reseau http://localhost:8080 "https://$(hostname -I | cut -d' ' -f1):8443"
           bash ~/centre-accueil/rouvrir-admin.sh
           python3 tests/essai.py admin-rouverte http://localhost:8080
+          bash ~/centre-accueil/reseau.sh sans-https
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 "http://$(hostname -I | cut -d' ' -f1):8443/" | grep -q 'Se connecter'
+          bash ~/centre-accueil/reseau.sh non
+          ls ~/centre-accueil/sauvegardes/logiciel | grep -q centre-manuel
           (cd essais/99.0.0 && python3 -m http.server 9000 --bind 127.0.0.1 >/dev/null 2>&1 &)
           sleep 1
           CENTRE_ACCUEIL_MAJ=http://127.0.0.1:9000 bash ~/centre-accueil/update.sh

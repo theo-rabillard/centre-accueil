@@ -2,8 +2,10 @@
 // Tout ce qui modifie les données. Chaque action indique les rôles qui y ont droit.
 function agir(string $a, array $moi): string {
     // Droit demandé par chaque action ('' = toute personne connectée).
-    $d = ['deconnexion' => '', 'mon_mdp' => '', 'confirmer' => '',
-        'personne_modif' => 'personnes.modifier', 'note_ajout' => 'medical', 'visite_enregistrer' => 'medical',
+    $d = ['deconnexion' => '', 'mon_mdp' => '', 'confirmer' => '', 'a2f_preparer' => '', 'a2f_activer' => '', 'a2f_retirer' => '',
+        'personne_modif' => 'personnes.modifier', 'note_ajout' => 'medical', 'visite_enregistrer' => 'medical', 'dossier_enregistrer' => 'medical', 'constantes_ajout' => 'medical', 'traitement_ajout' => 'medical', 'traitement_arreter' => 'medical', 'prise' => 'medical', 'rdv_ajout' => 'medical', 'rdv_fait' => 'medical',
+        'apport_ajout' => 'entrees', 'appel_lancer' => 'entrees', 'appel_vu' => 'entrees', 'appel_badge' => 'entrees', 'appel_finir' => 'entrees', 'creneau_ajout' => 'planning.modifier', 'creneau_suppr' => 'planning.modifier', 'apport_accepter' => 'stock.modifier', 'apport_refuser' => 'stock.modifier', 'lot_jeter' => 'stock.modifier',
+        'sauve_faire' => 'systeme', 'sauve_regler' => 'systeme', 'sauve_restaurer' => 'systeme',
         'personne_ajout' => 'entrees', 'personne_sortie' => 'entrees', 'personne_retour' => 'entrees', 'dehors_sortie' => 'entrees', 'dehors_retour' => 'entrees', 'visite_demander' => 'entrees', 'poste_donner' => 'entrees', 'poste_ajout' => 'entrees', 'poste_modif' => 'entrees',
         'stock_ajout' => 'stock.modifier', 'stock_modif' => 'stock.modifier', 'stock_mouvement' => 'stock.modifier', 'scan' => 'stock.modifier', 'stock_codes' => 'stock.modifier',
         'article_enregistrer' => 'encyclo.modifier', 'article_revenir' => 'encyclo.modifier', 'article_archiver' => 'encyclo.modifier', 'article_restaurer' => 'encyclo.modifier', 'image_ajout' => 'encyclo.modifier', 'image_suppr' => 'encyclo.modifier',
@@ -14,6 +16,12 @@ function agir(string $a, array $moi): string {
         exiger(admin_ouvert(), "La zone admin est bloquée ici."); exiger(admin_confirme(), 'Pour continuer, confirme ton mot de passe puis recommence.'); $_SESSION['confirme'] = time();
     }
     $id = (int)($_POST['id'] ?? 0);
+    if (str_starts_with($a, 'a2f_')) return actions_a2f($a, $moi);
+    exiger(!a2f_demandee($moi) || $d === '', 'Active d\'abord la double vérification dans « Mon compte ».');
+    if (str_starts_with($a, 'sauve_')) return actions_sauvegarde($a, $moi);
+    if (str_starts_with($a, 'apport_')) return actions_apports($a, $moi, $id);
+    if (str_starts_with($a, 'appel_') || $d === 'planning.modifier') return actions_planning($a, $moi, $id);
+    if ($d === 'medical' && !in_array($a, ['note_ajout', 'visite_enregistrer'], true)) return actions_sante($a, $moi, $id);
     if (in_array($d, DROITS_ADMIN, true)) return actions_admin($a, $moi, $id);
     if ($d === 'entrees') return actions_entrees($a, $moi, $id);
     if ($d === 'stock.modifier') return actions_stock($a, $moi, $id);

@@ -11,6 +11,7 @@ services:
     volumes: ["donnees:/var/lib/mysql"]
   web:
     build: .
+    image: centre-accueil-web
     restart: unless-stopped
     depends_on: [db]
     environment:
@@ -21,10 +22,28 @@ services:
       APP_KEY: ${APP_KEY}
       TZ: Europe/Paris
       CENTRE_RESEAU: ${RESEAU:-0}
+      CENTRE_CHIFFRE: ${RESEAU_CHIFFRE:-1}
+    volumes: ["./sauvegardes/logiciel:/sauvegardes"]
     # 127.0.0.1 = accessible seulement depuis cet ordinateur
     # Le port 8443 s'ouvre au reseau local avec : bash reseau.sh oui
     ports:
       - "127.0.0.1:${PORT}:80"
-      - "${RESEAU_IP:-127.0.0.1}:${PORT_RESEAU:-8443}:443"
+      - "${RESEAU_IP:-127.0.0.1}:${PORT_RESEAU:-8443}:${RESEAU_CIBLE:-443}"
+  # Sauvegarde automatique, une fois par jour
+  taches:
+    image: centre-accueil-web
+    restart: unless-stopped
+    depends_on: [db, web]
+    init: true
+    user: www-data
+    command: sh -c 'while true; do sleep 60; php /var/www/centre/bin/sauvegarde.php; sleep 3540; done'
+    environment:
+      DB_HOST: db
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASS: ${DB_PASS}
+      APP_KEY: ${APP_KEY}
+      TZ: Europe/Paris
+    volumes: ["./sauvegardes/logiciel:/sauvegardes"]
 volumes:
   donnees:

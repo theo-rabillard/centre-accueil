@@ -22,7 +22,8 @@ function version(): string { return trim(file_get_contents(__DIR__ . '/../VERSIO
 function dt(?string $d): string { return $d ? date('d/m/Y H:i', strtotime($d)) : '—'; }
 
 // Applique les fichiers de migrations/ pas encore passés. C'est ce qui rend les mises à jour possibles.
-function migrer(): array {
+// $seulement : pour une restauration, ne joue que ces fichiers-là.
+function migrer(?array $seulement = null): array {
     db()->exec('CREATE TABLE IF NOT EXISTS migrations (nom VARCHAR(120) PRIMARY KEY, le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)');
     $faites = db()->query('SELECT nom FROM migrations')->fetchAll(PDO::FETCH_COLUMN);
     $nouvelles = [];
@@ -30,7 +31,7 @@ function migrer(): array {
     sort($fichiers);
     foreach ($fichiers as $f) {
         $nom = basename($f);
-        if (in_array($nom, $faites, true)) continue;
+        if (in_array($nom, $faites, true) || ($seulement !== null && !in_array($nom, $seulement, true))) continue;
         foreach (preg_split('/;\s*(\n|$)/', file_get_contents($f)) as $sql) if (trim($sql) !== '') db()->exec($sql);
         q('INSERT INTO migrations (nom) VALUES (?)', [$nom]);
         $nouvelles[] = $nom;

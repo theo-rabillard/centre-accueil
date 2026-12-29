@@ -33,6 +33,10 @@ Les données sont sauvegardées avant chaque mise à jour.
 
 - **Contrôle des entrées** : arrivées, sorties à l'extérieur, retours, départs, et parcours complet de chaque personne
 - **Visite médicale à l'arrivée** : le médecin décide, l'accueil voit la décision mais pas la maladie
+- **Santé** : dossier, courbes, traitements à donner, rendez-vous, alerte de signes communs
+- **Apports** des arrivants, contrôlés par le stock ; péremption et jours restants
+- **Planning**, **badges** à QR code et **appel général**
+- **Sauvegardes** chiffrées chaque jour, sur clé USB ou Drive, et **double vérification**
 - **Postes** : conseil d'après l'ancien métier, et qui fait quoi
 - **Dossiers médicaux** chiffrés, réservés au rôle Médecin (l'administrateur ne les voit pas)
 - **Stock** : scan de codes-barres et QR codes (douchette USB ou caméra), étiquettes, alertes
@@ -58,7 +62,9 @@ Sur ton ordinateur, jamais sur GitHub.
 - Windows : `C:\ProgramData\CentreAccueil` (données, `config.json`, sauvegardes, journaux)
 - Linux : volume Docker `centre-accueil_donnees`, et `~/centre-accueil` pour `.env` et les sauvegardes
 
-Garde une copie de `config.json` (Windows) ou `.env` (Linux) : sans la clé qu'il contient, les notes médicales sont illisibles.
+Active les sauvegardes dans **Admin → Sauvegardes**. Le fichier contient tout, y compris la clé des dossiers médicaux, et il est chiffré avec ton mot de passe de sauvegarde. Sans ce mot de passe, il est perdu. Pour changer d'ordinateur : installe le logiciel, puis « J'ai déjà une sauvegarde ».
+
+Sans sauvegarde, garde au moins une copie de `config.json` (Windows) ou `.env` (Linux) : sans la clé qu'il contient, les notes médicales sont illisibles.
 
 ## Publier une nouvelle version
 
@@ -66,7 +72,7 @@ Garde une copie de `config.json` (Windows) ou `.env` (Linux) : sans la clé qu'i
 2. Change le numéro dans `app/VERSION` et ajoute les nouveautés dans `CHANGELOG.md`.
 3. Envoie sur `main`. GitHub fabrique les installateurs, les essaie sous Windows et Linux, puis publie la version si tout est bon.
 
-Un changement de tables se fait dans un nouveau fichier `app/migrations/004_nom.sql`. Ne modifie jamais un fichier déjà publié.
+Un changement de tables se fait dans un nouveau fichier `app/migrations/005_nom.sql`. Ne modifie jamais un fichier déjà publié.
 
 ## Organisation
 

@@ -26,7 +26,7 @@ function ecran_comptes(array $moi): string {
             . ($u['actif'] ? ($u['person_id'] === null ? '<span class="puce rouge">À relier à une personne</span>' : ($u['sortie'] ? '<span class="puce rouge">Sorti du camp</span>' : 'Actif')) : 'Désactivé') . '</td><td class="actions">' . ($gerable ? bouton_dialogue("c$n", 'Modifier', 'ton') : '') . '</td></tr>';
         if (!$gerable) continue;
         $lien = $u['person_id'] !== null ? '<p class="aide">Relié à la personne n° ' . $u['person_id'] . '.</p>' : ($libre ? str_replace(' required>', '>', choix_personne()) : '<p class="aide">Ce compte n\'est relié à personne. Enregistre la personne dans le camp pour pouvoir la choisir ici.</p>');
-        $d .= dlg("c$n", 'Compte ' . $u['login'], 'compte_modif', cache('id', $n) . $lien . ($soi ? '<p class="aide">C\'est ton compte : tu ne peux pas changer ton propre rôle.</p>' : choix('role_id', 'Rôle', $noms, (string)$u['role_id']) . saisie('mdp', 'Nouveau mot de passe', '', 'type="password" autocomplete="new-password"', 'Laisse vide pour ne pas le changer.') . '<label class="case"><input type="checkbox" name="actif" ' . ($u['actif'] ? 'checked' : '') . '> Compte actif</label>'), 'Enregistrer');
+        $d .= dlg("c$n", 'Compte ' . $u['login'], 'compte_modif', cache('id', $n) . $lien . ($soi ? '<p class="aide">C\'est ton compte : tu ne peux pas changer ton propre rôle.</p>' : choix('role_id', 'Rôle', $noms, (string)$u['role_id']) . saisie('mdp', 'Nouveau mot de passe', '', 'type="password" autocomplete="new-password"', 'Laisse vide pour ne pas le changer.') . '<label class="case"><input type="checkbox" name="actif" ' . ($u['actif'] ? 'checked' : '') . '> Compte actif</label>' . ($u['totp'] !== null ? '<label class="case"><input type="checkbox" name="sans_a2f"> Retirer sa double vérification (téléphone perdu)</label>' : '')), 'Enregistrer');
     }
     return $h . '</tbody></table>' . $d . ($libre ? dlg('ajout', 'Créer un compte', 'compte_ajout', choix_personne() . saisie('login', 'Identifiant *', '', 'required maxlength="60" autocapitalize="none" autocomplete="off"', 'Exemple : marie.accueil') . choix('role_id', 'Rôle', $noms, '3') . saisie('mdp', 'Mot de passe *', '', 'type="password" required autocomplete="new-password"', reglage('mdp_min', '10') . ' caractères minimum.'), 'Créer') : '');
 }
@@ -44,26 +44,27 @@ function ecran_roles(array $moi): string {
     }
     return $h . '</div>' . $d . dlg('ajout', 'Créer un rôle', 'role_ajout', saisie('nom', 'Nom *', '', 'required maxlength="60" placeholder="Cuisinier, Éclaireur…"') . $cases([]), 'Créer');
 }
+function reseau_voulu(): array { $j = @json_decode((string)@file_get_contents(getenv('CENTRE_MAJ') . '/reseau.json'), true); return (is_array($j) ? $j : []) + ['actif' => false, 'chiffre' => true]; }
 function reseau_etat(): array {
-    if (!maj_windows()) return ['actif' => getenv('CENTRE_RESEAU') === '1', 'adresses' => [], 'erreur' => '', 'attente' => false];
-    $v = @json_decode((string)@file_get_contents(getenv('CENTRE_MAJ') . '/reseau.json'), true)['actif'] ?? false;
+    if (!maj_windows()) return ['actif' => getenv('CENTRE_RESEAU') === '1', 'chiffre' => getenv('CENTRE_CHIFFRE') !== '0', 'adresses' => [], 'erreur' => '', 'attente' => false];
+    $r = reseau_voulu(); $v = $r['actif'];
     $j = @json_decode((string)@file_get_contents(getenv('CENTRE_MAJ') . '/reseau-etat.json'), true);
-    $j = (is_array($j) ? $j : []) + ['actif' => false, 'adresses' => [], 'erreur' => ''];
-    return $j + ['attente' => $v !== $j['actif'] && !($v && $j['erreur'])];
+    $j = (is_array($j) ? $j : []) + ['actif' => false, 'chiffre' => true, 'adresses' => [], 'erreur' => ''];
+    return ['attente' => ($v !== $j['actif'] || ($v && $r['chiffre'] !== $j['chiffre'])) && !($v && $j['erreur'])] + $j;
 }
 function ecran_securite(array $moi): string {
     $n = reseau_etat(); $h = entete('Sécurité') . '<section><h2>Qui peut ouvrir le logiciel ?</h2>';
     if ($n['attente']) $h .= '<p role="status" data-recharge>Changement en cours, quelques secondes…</p><progress></progress>';
     elseif (maj_windows()) {
         $h .= ouvrir_form('secu_reseau') . '<label class="case"><input type="radio" name="reseau" value="0"' . ($n['actif'] ? '' : ' checked') . '> <span><b>Cet ordinateur seulement</b> (localhost)</span></label><label class="case"><input type="radio" name="reseau" value="1"' . ($n['actif'] ? ' checked' : '') . '> <span><b>Tout le réseau local</b> : les autres ordinateurs et téléphones du camp</span></label>'
-            . '<p class="aide">À activer seulement sur un réseau de confiance, jamais sur un Wi-Fi public. Windows peut demander d\'autoriser « frankenphp » : coche uniquement « Réseaux privés ».</p><button class="plein">Enregistrer</button></form>';
-    } else $h .= '<p>' . ($n['actif'] ? 'Tout le réseau local.' : 'Cet ordinateur seulement (localhost).') . '</p><p class="aide">Pour changer :</p><pre>bash ~/centre-accueil/reseau.sh ' . ($n['actif'] ? 'non' : 'oui') . '</pre>';
+            . '<p class="aide">À activer seulement sur un réseau de confiance, jamais sur un Wi-Fi public. Windows peut demander d\'autoriser « frankenphp » : coche uniquement « Réseaux privés ».</p><h3>Connexion chiffrée (HTTPS) sur le réseau</h3><label class="case"><input type="radio" name="chiffre" value="1"' . (reseau_voulu()['chiffre'] ? ' checked' : '') . '> <span><b>Activée</b> (conseillé) : le navigateur affiche un avertissement la première fois</span></label><label class="case"><input type="radio" name="chiffre" value="0"' . (reseau_voulu()['chiffre'] ? '' : ' checked') . '> <span><b>Désactivée</b>, pour des essais : pas d\'avertissement</span></label><p class="aide">Désactivée, quelqu\'un sur le même réseau peut lire les mots de passe et les fiches. La zone admin reste alors bloquée depuis le réseau, et la caméra ne marche pas sur les autres appareils.</p><button class="plein">Enregistrer</button></form>';
+    } else $h .= '<p>' . ($n['actif'] ? 'Tout le réseau local.' : 'Cet ordinateur seulement (localhost).') . '</p><p class="aide">Pour changer : « oui » ouvre au réseau, « sans-https » ouvre sans connexion chiffrée (essais seulement), « non » ferme.</p><pre>bash ~/centre-accueil/reseau.sh ' . ($n['actif'] ? 'non' : 'oui') . '</pre>';
     if ($n['erreur']) $h .= '<div class="message erreur">' . e($n['erreur']) . '</div>';
-    if ($n['actif'] && $n['adresses']) { $h .= '<p>Adresse à ouvrir sur les autres appareils :</p><ul class="liste">'; foreach ($n['adresses'] as $a) $h .= '<li><b>' . e($a) . '</b></li>'; $h .= '</ul><p class="aide">La connexion est chiffrée. La première fois, le navigateur affiche un avertissement, car le certificat est créé par ton ordinateur : choisis « Avancé » puis « Continuer ».</p>'; }
+    if ($n['actif'] && $n['adresses']) { $h .= '<p>Adresse à ouvrir sur les autres appareils :</p><ul class="liste">'; foreach ($n['adresses'] as $a) $h .= '<li><b>' . e($a) . '</b></li>'; $h .= '</ul>' . (!$n['chiffre'] ? '<div class="message erreur">Connexion chiffrée désactivée : ne mets aucune vraie donnée.</div>' : '<p class="aide">La connexion est chiffrée. La première fois, le navigateur affiche un avertissement, car le certificat est créé par ton ordinateur : choisis « Avancé » puis « Continuer ».</p>'); }
     $h .= '</section><section><h2>Zone admin</h2><p class="aide">Comptes, rôles, sécurité, journal d\'activité et mises à jour.</p>' . ouvrir_form('secu_admin');
     foreach (NIVEAUX_ADMIN as $k => $t) $h .= '<label class="case"><input type="radio" name="niveau" value="' . $k . '"' . ($k === admin_niveau() ? ' checked' : '') . '> ' . e($t) . '</label>';
     return $h . '<p class="aide">Si tu la fermes partout, tu pourras la rouvrir seulement depuis cet ordinateur, avec ' . (maj_windows() ? 'le raccourci « Rouvrir la zone admin » du menu Démarrer.' : '<code>rouvrir-admin.sh</code>.') . '</p><button class="plein">Enregistrer</button></form></section>'
-        . '<section><h2>Connexions</h2>' . ouvrir_form('secu_regles') . '<div class="deux">' . saisie('inactivite', 'Déconnexion après (minutes)', reglage('inactivite', '30'), 'type="number" min="5" max="240" required', 'Sans activité.') . saisie('essais', 'Mots de passe faux avant blocage', reglage('essais', '5'), 'type="number" min="3" max="20" required', 'Le blocage dure 5 minutes.') . saisie('mdp_min', 'Longueur des mots de passe', reglage('mdp_min', '10'), 'type="number" min="10" max="32" required', 'Pour les nouveaux mots de passe.') . '</div><button class="plein">Enregistrer</button></form></section>'
+        . '<section><h2>Connexions</h2>' . ouvrir_form('secu_regles') . '<div class="deux">' . saisie('inactivite', 'Déconnexion après (minutes)', reglage('inactivite', '30'), 'type="number" min="5" max="240" required', 'Sans activité.') . saisie('essais', 'Mots de passe faux avant blocage', reglage('essais', '5'), 'type="number" min="3" max="20" required', 'Le blocage dure 5 minutes.') . saisie('mdp_min', 'Longueur des mots de passe', reglage('mdp_min', '10'), 'type="number" min="10" max="32" required', 'Pour les nouveaux mots de passe.') . '</div><label class="case"><input type="checkbox" name="a2f_oblige"' . (reglage('a2f_oblige') === '1' ? ' checked' : '') . '> Double vérification obligatoire pour les administrateurs et les médecins</label><button class="plein">Enregistrer</button></form></section>'
         . '<section><h2>Urgence</h2><p class="aide">Déconnecte tout le monde tout de suite, sauf toi.</p>' . ouvrir_form('secu_deconnecter') . '<button class="danger">Déconnecter tout le monde</button></form></section>';
 }
 function ecran_reglages(array $moi): string {
@@ -91,6 +92,7 @@ function actions_admin(string $a, array $moi, int $id): string {
             if ($id !== (int)$moi['id']) {
                 $r = $don[(int)($_POST['role_id'] ?? 0)] ?? null; exiger((bool)$r, 'Tu ne peux pas donner ce rôle.'); $actif = isset($_POST['actif']) ? 1 : 0; $m = (string)($_POST['mdp'] ?? '');
                 if ($m !== '') { verifier_mdp($m); q('UPDATE users SET pass_hash=? WHERE id=?', [password_hash($m, PASSWORD_DEFAULT), $id]); $quoi[] = 'nouveau mot de passe'; }
+                if (isset($_POST['sans_a2f']) && $u['totp'] !== null) { q('UPDATE users SET totp=NULL, totp_secours=NULL WHERE id=?', [$id]); $quoi[] = 'double vérification retirée'; }
                 q('UPDATE users SET role_id=?, actif=? WHERE id=?', [$r['id'], $actif, $id]); $quoi[] = $r['nom'] . ($actif ? '' : ', désactivé');
             }
             db()->commit(); journal("A modifié le compte « {$u['login']} » : " . (implode(', ', $quoi) ?: 'rien')); message('Compte modifié.'); return '?p=comptes';
@@ -107,14 +109,14 @@ function actions_admin(string $a, array $moi, int $id): string {
             $r = q('SELECT * FROM roles WHERE id=? AND protege=0', [$id])->fetch(); exiger((bool)$r, 'Ce rôle est protégé.'); exiger(!q('SELECT 1 FROM users WHERE role_id=?', [$id])->fetch(), 'Des comptes utilisent encore ce rôle.');
             q('DELETE FROM roles WHERE id=?', [$id]); journal("A supprimé le rôle « {$r['nom']} »"); message('Rôle supprimé.'); return '?p=roles';
         case 'secu_reseau':
-            exiger(maj_windows(), 'Sous Linux, utilise reseau.sh.'); $on = ($_POST['reseau'] ?? '') === '1';
-            exiger(@file_put_contents(getenv('CENTRE_MAJ') . '/reseau.json', json_encode(['actif' => $on])) !== false, "Le réglage n'a pas pu être enregistré."); journal($on ? 'A ouvert le logiciel au réseau local' : 'A limité le logiciel à cet ordinateur');
+            exiger(maj_windows(), 'Sous Linux, utilise reseau.sh.'); $on = ($_POST['reseau'] ?? '') === '1'; $ch = ($_POST['chiffre'] ?? '1') !== '0';
+            exiger(@file_put_contents(getenv('CENTRE_MAJ') . '/reseau.json', json_encode(['actif' => $on, 'chiffre' => $ch])) !== false, "Le réglage n'a pas pu être enregistré."); journal($on ? 'A ouvert le logiciel au réseau local' . ($ch ? '' : ', SANS connexion chiffrée') : 'A limité le logiciel à cet ordinateur');
             return '?p=securite'; // le lanceur redémarre le site juste après : ne pas faire attendre la page ici
         case 'secu_admin':
             $n = (string)($_POST['niveau'] ?? ''); exiger(isset(NIVEAUX_ADMIN[$n]), 'Choix incorrect.'); regler('admin_acces', $n); journal('Zone admin : ' . NIVEAUX_ADMIN[$n]); message('Zone admin : ' . mb_strtolower(NIVEAUX_ADMIN[$n]) . '.'); return admin_ouvert() ? '?p=securite' : '?p=tableau';
         case 'secu_regles':
             foreach (['inactivite' => [5, 240], 'essais' => [3, 20], 'mdp_min' => [10, 32]] as $k => [$min, $max]) { $v = entier($k); exiger($v >= $min && $v <= $max, 'Un des nombres est hors limites.'); $s[$k] = $v; }
-            foreach ($s as $k => $v) regler($k, (string)$v); journal('A modifié les règles de connexion'); message('Règles enregistrées.'); return '?p=securite';
+            foreach ($s as $k => $v) regler($k, (string)$v); regler('a2f_oblige', isset($_POST['a2f_oblige']) ? '1' : '0'); journal('A modifié les règles de connexion'); message('Règles enregistrées.'); return '?p=securite';
         case 'secu_deconnecter':
             $e = bin2hex(random_bytes(8)); regler('epoque', $e); $_SESSION['epoque'] = $e; journal('A déconnecté tout le monde'); message('Tout le monde est déconnecté.'); return '?p=securite';
         case 'reglages':

@@ -1,5 +1,18 @@
 # Nouveautés
 
+## 1.3.0 (29/12/2026)
+
+- **Menu horizontal** en haut de l'écran
+- **Double vérification** avec une appli de téléphone et des codes de secours ; elle peut être rendue obligatoire pour les administrateurs et les médecins
+- **Sauvegardes** : une par jour, dans un fichier chiffré, avec copie sur clé USB, OneDrive, Google Drive ou un autre dossier, téléchargement et restauration (aussi sur un nouvel ordinateur)
+- **Dossier médical complet** : allergies, antécédents, courbes, traitements à donner, rendez-vous, et alerte quand plusieurs personnes ont les mêmes signes
+- **Apports des arrivants** : ce qu'ils amènent passe à l'équipe du stock, qui contrôle avant de le faire entrer
+- **Stock** : dates de péremption (ce qui périme en premier part en premier) et jours restants selon le nombre de personnes
+- **Planning** des équipes à la semaine, **badges** avec QR code et **appel général**
+- **Sécurité** : bouton pour couper la connexion chiffrée sur le réseau local pendant des essais
+
+Après la mise à jour, va dans **Admin → Sauvegardes** pour choisir ton mot de passe de sauvegarde.
+
 ## 1.2.0 (29/12/2026)
 
 - **Contrôle des entrées** : nouveau rôle et nouvel écran pour les arrivées, les gens à l'extérieur, les retours et les départs, avec signalement des retards

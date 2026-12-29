@@ -4,7 +4,7 @@
   essai.py verifier URL VERSION     la version est bonne et les données sont toujours là
   essai.py maj URL VERSION [echec]  clique sur « Mettre à jour » puis attend la nouvelle version (ou le retour arrière)
 """
-import base64, html, http.cookiejar, json, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, hmac, html, http.cookiejar, json, re, ssl, sys, time, urllib.error, urllib.parse, urllib.request
 sys.stdout.reconfigure(encoding='utf-8')
 MDP = 'essai-motdepasse'
 
@@ -14,9 +14,9 @@ class Poste:
         try: r = s.o.open(s.url + q, urllib.parse.urlencode(data, doseq=True).encode() if data else None, timeout=60); s.code = r.status
         except urllib.error.HTTPError as e: r = e; s.code = e.code
         s.page = r.read().decode(); return s.page
-    def fichier(s, q, action, nom, contenu, **d): # envoi d'une image
+    def fichier(s, q, action, champ, contenu, **d): # envoi d'un fichier
         s.lire(q); d = dict(d, action=action, jeton=re.search(r'name="jeton" value="(\w+)"', s.page)[1]); b = '----essai'
-        c = ''.join(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in d.items()) + f'--{b}\r\nContent-Disposition: form-data; name="{nom}"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n'
+        c = ''.join(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in d.items()) + f'--{b}\r\nContent-Disposition: form-data; name="{champ}"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n'
         r = s.o.open(urllib.request.Request(s.url + q, c.encode() + contenu + f'\r\n--{b}--\r\n'.encode(), {'Content-Type': 'multipart/form-data; boundary=' + b})); s.page = r.read().decode(); return s.page
     def envoyer(s, q, action, **d):
         s.lire(q); j = re.search(r'name="jeton" value="(\w+)"', s.page); assert j, 'pas de formulaire : ' + s.page[:600]
@@ -25,6 +25,9 @@ class Poste:
 def verif(ok, quoi, p=None):
     print(('OK    ' if ok else 'ECHEC ') + quoi, flush=True)
     if not ok: sys.exit((p.page[-2500:] if p else '') + '\nEssai arrêté.')
+def totp(cle, decalage=0): # code de l'appli du téléphone
+    h = hmac.new(base64.b32decode(cle), (int(time.time()) // 30 + decalage).to_bytes(8, 'big'), hashlib.sha1).digest(); o = h[19] & 15
+    return str((int.from_bytes(h[o:o + 4], 'big') & 0x7fffffff) % 10**6).zfill(6)
 def entrer(url, login): p = Poste(url); p.envoyer('', 'connexion', login=login, mdp=MDP); verif('Mon compte' in p.page, 'connexion ' + login, p); return p
 def attendre(url, n=90):
     for _ in range(n):
@@ -109,6 +112,45 @@ if mode == 'installer':
     a.envoyer('?p=personne&id=7', 'personne_sortie', id='7', destination='Hôpital'); a.lire('?p=personne&id=7'); verif(all(t in a.page for t in ('Arrivée', 'Isolement', 'Forêt', 'Retour', 'Départ')), 'parcours complet', a)
     a.envoyer('?p=personne&id=6', 'personne_sortie', id='6', destination=''); verif('compte est désactivé' in a.message(), 'départ : compte désactivé', a); k.lire('?p=comptes'); verif('Se connecter' in k.page, 'la personne partie est déconnectée', k)
     s.lire('?p=entrees'); verif(s.code == 403, 'le stock ne gère pas les entrées')
+    # Apports d'un arrivant, contrôle par le stock, péremption et jours restants
+    a.envoyer('?p=arrivee', 'personne_ajout', nom='Petit', prenom='Anna', ancien_poste='Biologiste', **{'a_nom[]': ["Bouteille d'eau 5 L", 'Conserves', ''], 'a_qte[]': ['20', '6', ''], 'a_unite[]': ['bouteilles', '', '']}); verif('transmis au stock' in a.message() and 'À contrôler' in a.page, 'apports notés', a)
+    s.lire('?p=apports'); verif('Conserves' in s.page and 'Anna' not in s.page, 'le stock voit les apports sans le nom', s)
+    s.envoyer('?p=apports', 'apport_accepter', id='1', recu='18', item_id='0', nom='Eau 5 L', categorie='Eau', peremption='2099-01-01', motif='2 percées'); verif('Entré dans le stock' in s.message() and '18 sur 20' in s.page, 'apport contrôlé', s)
+    s.envoyer('?p=apports', 'apport_accepter', id='1', recu='18', item_id='0', nom='Eau bis'); verif('déjà contrôlée' in s.message(), 'pas deux fois le même apport', s)
+    s.envoyer('?p=apports', 'apport_refuser', id='2', motif='Rouillées'); a.lire('?p=personne&id=9'); verif('Refusé' in a.page and 'Dans le stock (18)' in a.page, 'suivi des apports sur la fiche', a)
+    s.envoyer('?p=stock', 'stock_modif', id='3', nom='Eau 5 L', unite='bouteilles', seuil='0', conso='0.5'); verif(re.search(r'data-t="Reste"><span class="puce[^>]*>\d+ jour', s.page), 'jours restants', s)
+    s.envoyer('?p=stock', 'stock_mouvement', id='3', nombre='4', sens='entree', peremption='2020-01-01'); verif('Périmé le' in s.page, 'produit périmé signalé', s)
+    s.envoyer('?p=stock', 'stock_mouvement', id='3', nombre='5', sens='sortie'); verif('Périmé le' not in s.page and '17 bouteilles' in s.page, 'ce qui périme part en premier', s)
+    # Soins
+    m.envoyer('?p=dossier&id=5', 'dossier_enregistrer', id='5', groupe='O+', allergies='Arachide'); m.envoyer('?p=dossier&id=5', 'constantes_ajout', id='5', temperature='37,2', tension='12/8'); m.envoyer('?p=dossier&id=5', 'constantes_ajout', id='5', temperature='38.4', pouls='88'); verif('Arachide' in m.page and '<polyline' in m.page and '38,4' in m.page, 'dossier et courbes', m)
+    m.envoyer('?p=dossier&id=5', 'constantes_ajout', id='5', temperature='384'); verif('incorrecte' in m.message(), 'mesure impossible refusée', m)
+    h = time.strftime('%H:%M', time.localtime(time.time() + 1500)); m.envoyer('?p=dossier&id=5', 'traitement_ajout', id='5', nom='Paracétamol', dose='selon le médecin', heures=h, debut=time.strftime('%Y-%m-%d')); m.lire('?p=soins')
+    x = re.search(r'name="id" value="(\d+)"><input type="hidden" name="prevu" value="([^"]+)"', m.page)
+    if x: m.envoyer('?p=soins', 'prise', id=x[1], prevu=x[2], donne='1', retour='soins'); verif('donnée' in m.message() and 'Paracétamol' not in m.page, 'prise notée', m)
+    else: verif(h < '00:25', 'prise prévue', m)
+    m.envoyer('?p=dossier&id=5', 'rdv_ajout', id='5', quand='2099-01-01T10:00', motif='Contrôle'); m.lire('?p=soins'); verif('Contrôle' in m.page, 'rendez-vous', m)
+    for i in (2, 3, 4): m.envoyer(f'?p=visite&id={i}', 'visite_enregistrer', id=i, decision='admis', **{'signes[]': ['Toux', 'Fièvre']})
+    m.lire('?p=soins'); verif('Toux' in m.page and '3 personnes' in m.page, 'alerte : mêmes signes chez 3 personnes', m); a.lire('?p=soins'); verif(a.code == 403, "l'accueil ne voit pas les soins"); a.lire('?p=tableau'); verif('Toux' not in a.page, "l'accueil ne voit pas l'alerte", a)
+    # Planning et appel général
+    p.envoyer('?p=planning', 'creneau_ajout', person_id='2', poste_id='1', jour='2099-01-05', de='22:00', a='06:00', repete='jour', fois='3'); verif('3 créneaux' in p.message() and 'lendemain' in p.page, 'planning de nuit répété', p)
+    p.envoyer('?p=planning', 'creneau_ajout', person_id='2', poste_id='1', jour='2099-01-06', de='05:00', a='09:00', repete='0', fois='1'); verif('déjà un créneau' in p.message(), 'deux créneaux en même temps refusés', p); a.lire('?p=tableau'); verif('Mes prochains créneaux' in a.page, 'mes créneaux', a)
+    a.envoyer('?p=appel', 'appel_lancer', motif='Exercice'); a.envoyer('?p=appel', 'appel_badge', id='1', code='CA-P-000005'); verif('Jeanne' in a.message() and 'vu' in a.message(), 'appel : badge scanné', a); a.envoyer('?p=appel', 'appel_finir', id='1'); verif('pas vue' in a.message(), 'appel terminé', a)
+    a.lire('?p=entrees&q=CA-P-000005'); verif('<h1>Jeanne' in a.page, 'badge : ouvre la fiche', a)
+    # Double vérification
+    p.envoyer('?p=securite', 'secu_regles', inactivite='30', essais='5', mdp_min='10', a2f_oblige='on'); m.lire('?p=visites'); verif('oblige à activer' in m.page, 'double vérification obligatoire pour le médecin', m); p.lire('?p=profil')
+    p.envoyer('?p=profil', 'a2f_preparer'); cle = re.search(r'secret=([A-Z2-7]+)', p.page)[1]; p.envoyer('?p=profil', 'a2f_activer', code='000000'); verif("n&#039;est pas bon" in p.page, 'mauvais code refusé', p)
+    c0 = totp(cle); p.envoyer('?p=profil', 'a2f_activer', code=c0); sec = re.findall(r'<li>([A-Z2-7]{5}-[A-Z2-7]{5})</li>', p.page); verif(len(sec) == 8, 'double vérification activée, 8 codes de secours', p)
+    n = Poste(url); n.envoyer('', 'connexion', login='admin', mdp=MDP); verif('Double vérification' in n.page and 'Mon compte' not in n.page, 'code demandé après le mot de passe', n); n.lire('?p=comptes'); verif('Double vérification' in n.page, 'rien de visible sans le code', n)
+    n.envoyer('', 'code', code=c0); verif('déjà utilisé' in n.message(), 'le même code ne marche pas deux fois', n); n.envoyer('', 'code', code=sec[0].lower()); verif('Mon compte' in n.page, 'code de secours', n)
+    n = Poste(url); n.envoyer('', 'connexion', login='admin', mdp=MDP); n.envoyer('', 'code', code=sec[0]); verif('incorrect' in n.message(), 'code de secours utilisable une seule fois', n); n.envoyer('', 'code', code=totp(cle, 1)); verif('Mon compte' in n.page, 'code du téléphone', n)
+    p.envoyer('?p=securite', 'secu_regles', inactivite='30', essais='5', mdp_min='10'); p.envoyer('?p=profil', 'a2f_retirer', mdp=MDP); verif('vérification retirée' in p.message(), 'double vérification retirée', p)
+    # Sauvegarde et restauration
+    SM = 'sauvegarde-essai'; p.envoyer('?p=sauvegardes', 'sauve_regler', mdp=SM, mdp2=SM, dest=''); verif('La première est faite' in p.message(), 'sauvegarde faite', p); nom = re.search(r'f=(centre-manuel-[\d_-]+\.centre)', p.page)[1]
+    brut = p.o.open(p.url + '?p=sauvegarde-fichier&f=' + nom).read(); verif(brut[:17] == b'CENTRESAUVEGARDE1' and b'Jeanne' not in brut and b'Durand' not in brut, 'fichier illisible sans mot de passe'); a.lire('?p=sauvegarde-fichier&f=' + nom); verif(a.code == 403, "l'accueil ne télécharge pas les sauvegardes")
+    a.envoyer('?p=arrivee', 'personne_ajout', nom='Après', prenom='Sauvegarde'); p.fichier('?p=sauvegardes', 'sauve_restaurer', 'fichier', brut, mdp='mauvais-mot-de-passe', sur='RESTAURER', nom=''); verif('incorrect' in p.message(), 'mauvais mot de passe de sauvegarde', p)
+    p.fichier('?p=sauvegardes', 'sauve_restaurer', 'fichier', brut[:-200] + bytes(200), mdp=SM, sur='RESTAURER', nom=''); verif('abîmée' in p.message() or 'incorrect' in p.message(), 'fichier abîmé refusé', p); a.lire('?p=personnes&q=Sauvegarde'); verif('Après' in a.page, 'rien de perdu après un refus', a)
+    p.fichier('?p=sauvegardes', 'sauve_restaurer', 'fichier', brut, mdp=SM, sur='RESTAURER', nom=''); verif('Restauration terminée' in p.message(), 'restauration', p)
+    a = entrer(url, 'accueil1'); a.lire('?p=personnes&q=Sauvegarde'); verif('Après' not in a.page, 'données revenues à la sauvegarde', a); m = entrer(url, 'medecin1'); m.lire('?p=dossier&id=5'); verif('Arachide' in m.page and '38,4' in m.page, 'dossier médical relu après restauration', m); m.lire('?p=article&id=1'); verif(m.o.open(m.url + '?p=image&id=1').read()[:4] == b'\x89PNG', 'images restaurées')
     donnees(url)
 elif mode == 'verifier':
     attendre(url); a = entrer(url, 'admin'); a.lire('?p=reglages'); verif(f'Version installée : <b>{sys.argv[3]}</b>' in a.page, 'version ' + sys.argv[3], a); donnees(url)
@@ -125,6 +167,9 @@ elif mode == 'reseau': # ouvre au réseau (Windows) ou utilise l'adresse donnée
     n.lire('?p=comptes'); verif(n.code == 403 and 'bloquée' in n.page, 'zone admin refusée depuis le réseau', n)
     n.envoyer('?p=profil', 'secu_admin', niveau='reseau'); verif('bloquée' in n.message(), 'action admin refusée depuis le réseau', n)
     a = entrer(url, 'admin'); a.envoyer('?p=securite', 'secu_admin', niveau='reseau'); n.lire('?p=comptes'); verif(n.code == 200, 'zone admin ouverte au réseau quand on le choisit', n)
+    if len(sys.argv) <= 3:
+        a.envoyer('?p=securite', 'secu_reseau', reseau='1', chiffre='0'); calme(url, a); x = re.search(r'http://(?!localhost)[\d.]+:\d+', a.page); verif(bool(x) and 'Connexion chiffrée désactivée' in a.page, 'HTTPS coupé', a); attendre(x[0]); n = entrer(x[0], 'admin'); n.lire('?p=comptes'); verif(n.code == 403, 'sans HTTPS, zone admin bloquée depuis le réseau', n)
+        a.envoyer('?p=securite', 'secu_reseau', reseau='1', chiffre='1'); calme(url, a); verif('https://' in a.page, 'HTTPS remis', a)
     a.envoyer('?p=securite', 'secu_admin', niveau='ferme'); a.lire('?p=comptes'); verif(a.code == 403 and 'fermée' in a.page, 'zone admin fermée partout', a)
     if len(sys.argv) <= 3: print('réseau laissé ouvert')
 elif mode == 'admin-rouverte':

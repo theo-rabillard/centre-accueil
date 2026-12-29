@@ -15,6 +15,10 @@ const ICONES = [
  'mission'=>'M14.400 6 14 4H5v17h2v-7h5.600l.400 2h7V6z',
  'porte'=>'M11 7 9.600 8.400 12.200 11H2v2h10.200l-2.600 2.600L11 17l5-5zm9 12h-8v2h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-8v2h8z',
  'poste'=>'M20 6h-4V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-6 0h-4V4h4z',
+ 'soins'=>'M12 21.350l-1.450-1.320C5.400 15.360 2 12.280 2 8.500 2 5.420 4.420 3 7.500 3c1.740 0 3.410.810 4.500 2.090C13.090 3.810 14.760 3 16.500 3 19.580 3 22 5.420 22 8.500c0 3.780-3.400 6.860-8.550 11.540z',
+ 'planning'=>'M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14z',
+ 'appel'=>'M9 16.200 4.800 12l-1.400 1.400L9 19 21 7l-1.400-1.400z',
+ 'sauvegarde'=>'M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm3-10H5V5h10z',
  'plus'=>'M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
  'profil'=>'M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4 0-9 2-9 5v3h18v-3c0-3-5-5-9-5z',
 ];
@@ -32,20 +36,25 @@ function ouvrir_form(string $action, string $classe = ''): string {
 }
 // Chaque écran : titre, icône, droits qui l'ouvrent (un seul suffit), zone admin ou non.
 const ECRANS = [
-    'tableau' => ['Tableau de bord', 'accueil', []], 'entrees' => ['Entrées et sorties', 'porte', ['entrees']], 'visites' => ['Visites médicales', 'medical', ['medical']], 'personnes' => ['Personnes', 'personnes', ['personnes.voir']], 'stock' => ['Stock', 'stock', ['stock.voir']],
-    'encyclopedie' => ['Encyclopédie', 'encyclo', ['encyclo.voir']], 'bord' => ['Journal de bord', 'bord', ['bord.voir']], 'missions' => ['Missions', 'mission', ['missions.voir']], 'postes' => ['Postes', 'poste', ['entrees']],
-    'comptes' => ['Comptes', 'comptes', ['comptes']], 'roles' => ['Rôles', 'role', ['roles']], 'securite' => ['Sécurité', 'securite', ['systeme']], 'activite' => ["Journal d'activité", 'journal', ['audit']], 'reglages' => ['Réglages', 'reglages', ['systeme']],
+    'tableau' => ['Tableau de bord', 'accueil', []], 'entrees' => ['Entrées et sorties', 'porte', ['entrees']], 'visites' => ['Visites médicales', 'medical', ['medical']], 'soins' => ['Soins', 'soins', ['medical']], 'personnes' => ['Personnes', 'personnes', ['personnes.voir']], 'stock' => ['Stock', 'stock', ['stock.voir']],
+    'encyclopedie' => ['Encyclopédie', 'encyclo', ['encyclo.voir']], 'bord' => ['Journal de bord', 'bord', ['bord.voir']], 'missions' => ['Missions', 'mission', ['missions.voir']], 'postes' => ['Postes', 'poste', ['entrees']], 'planning' => ['Planning', 'planning', ['planning.voir']], 'appel' => ['Appel général', 'appel', ['entrees']],
+    'comptes' => ['Comptes', 'comptes', ['comptes']], 'roles' => ['Rôles', 'role', ['roles']], 'securite' => ['Sécurité', 'securite', ['systeme']], 'activite' => ["Journal d'activité", 'journal', ['audit']], 'sauvegardes' => ['Sauvegardes', 'sauvegarde', ['systeme']], 'reglages' => ['Réglages', 'reglages', ['systeme']],
     'profil' => ['Mon compte', 'profil', []],
 ];
 // Écrans sans ligne dans le menu : écran du menu à allumer, droit demandé.
 const SOUS_ECRANS = [
-    'personne' => ['personnes', 'personnes.voir'], 'arrivee' => ['entrees', 'entrees'], 'visite' => ['visites', 'medical'], 'scan' => ['stock', 'stock.modifier'], 'etiquettes' => ['stock', 'stock.modifier'],
+    'personne' => ['personnes', 'personnes.voir'], 'arrivee' => ['entrees', 'entrees'], 'visite' => ['visites', 'medical'], 'scan' => ['stock', 'stock.modifier'], 'etiquettes' => ['stock', 'stock.modifier'], 'apports' => ['stock', 'stock.modifier'], 'dossier' => ['soins', 'medical'], 'badges' => ['personnes', 'personnes.voir'], 'sauvegarde-fichier' => ['sauvegardes', 'systeme'],
     'article' => ['encyclopedie', 'encyclo.voir'], 'article-ecrire' => ['encyclopedie', 'encyclo.modifier'], 'article-historique' => ['encyclopedie', 'encyclo.modifier'],
     'mission' => ['missions', 'missions.voir'], 'mission-ecrire' => ['missions', 'missions.modifier'], 'plus' => ['plus', ''],
 ];
+// Menu du haut : groupes déroulants. Un groupe avec un seul écran visible devient un lien simple.
+const GROUPES = ['Personnes' => ['entrees', 'personnes', 'appel'], 'Santé' => ['visites', 'soins'], 'Équipes' => ['planning', 'postes', 'missions'], 'Infos' => ['bord', 'encyclopedie']];
 function ecran_admin(string $p): bool { return (bool)array_intersect(ECRANS[$p][2] ?? [], DROITS_ADMIN); }
 function menu(array $moi): array { return array_filter(ECRANS, fn($x) => !$x[2] || peut($moi, ...$x[2])); }
 function lien_menu(string $p, string $actif, string $c = ''): string { [$t, $i] = ECRANS[$p] ?? ['Plus', 'plus']; $c = trim($c . ($p === $actif ? ' actif' : '')); return '<a href="?p=' . $p . '"' . ($c ? " class=\"$c\"" : '') . ($p === $actif ? ' aria-current="page"' : '') . '><i>' . icone($i) . '</i><span>' . e($t) . '</span></a>'; }
+function groupe_menu(string $t, array $l, string $actif): string {
+    if (count($l) < 2) return $l ? lien_menu($l[0], $actif) : ''; $h = '<details name="menu"' . (in_array($actif, $l, true) ? ' class="actif"' : '') . '><summary>' . e($t) . '</summary><div>'; foreach ($l as $p) $h .= lien_menu($p, $actif); return $h . '</div></details>';
+}
 function ecran_plus(array $moi): string {
     $h = entete('Plus') . '<div class="plus">'; foreach (menu($moi) as $p => $_) if (!ecran_admin($p) || admin_ouvert()) $h .= lien_menu($p, ''); return $h . '</div>';
 }
@@ -55,14 +64,12 @@ function page(string $titre, string $contenu, ?array $moi = null, string $actif 
     $v = e(version());
     echo '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>' . e($titre . ' · ' . $centre) . '</title><link rel="icon" href="logo.svg"><link rel="stylesheet" href="style.css?v=' . $v . '"></head><body class="' . ($moi ? 'app' : 'seul') . '">';
     if ($moi) {
-        echo '<nav><div class="marque"><img src="logo.svg" alt="">' . '<b>' . e($centre) . '</b></div>';
-        // Sur téléphone : les 4 premiers écrans puis « Plus ». Sur ordinateur : tout.
-        $m = array_keys(menu($moi)); $camp = array_values(array_filter($m, fn($p) => !ecran_admin($p) && $p !== 'profil')); $admin = array_filter($m, 'ecran_admin');
-        foreach ($camp as $k => $p) echo lien_menu($p, $actif, $k > 3 ? 'pc' : '');
-        if ($admin && admin_ouvert()) { echo '<h3 class="pc">Zone admin</h3>'; foreach ($admin as $p) echo lien_menu($p, $actif, 'pc'); }
-        elseif ($admin) echo '<p class="pc verrou">' . icone('securite') . ' Zone admin bloquée</p>';
-        echo lien_menu('profil', $actif, 'pc') . lien_menu('plus', in_array($actif, array_slice($camp, 0, 4), true) ? '' : 'plus', 'tel');
-        echo '</nav>';
+        $m = array_keys(menu($moi)); $camp = array_values(array_filter($m, fn($p) => !ecran_admin($p) && $p !== 'profil')); $admin = array_values(array_filter($m, 'ecran_admin'));
+        echo '<nav class="haut" aria-label="Menu"><a class="marque" href="?p=tableau"><img src="logo.svg" alt=""><b>' . e($centre) . '</b></a>' . lien_menu('tableau', $actif);
+        foreach (GROUPES as $t => $l) { if ($t === 'Équipes' && in_array('stock', $m, true)) echo lien_menu('stock', $actif); echo groupe_menu($t, array_values(array_intersect($l, $m)), $actif); }
+        echo '<span class="pousse"></span>' . ($admin ? (admin_ouvert() ? groupe_menu('Admin', $admin, $actif) : '<span class="verrou" title="Zone admin bloquée ici">' . icone('securite') . '</span>') : '') . lien_menu('profil', $actif) . '</nav>';
+        // Téléphone : 4 écrans en bas puis « Plus ».
+        echo '<nav class="bas" aria-label="Menu">'; foreach (array_slice($camp, 0, 4) as $p) echo lien_menu($p, $actif); echo lien_menu('plus', in_array($actif, array_slice($camp, 0, 4), true) ? '' : 'plus') . '</nav>';
     }
     echo '<main>';
     if ($moi) echo '<div class="bandeau">Version de test : n\'entre que des données inventées.</div>';

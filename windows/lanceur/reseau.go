@@ -24,6 +24,7 @@ import (
 
 type etatReseau struct {
 	Actif    bool     `json:"actif"`
+	Chiffre  bool     `json:"chiffre"`
 	Adresses []string `json:"adresses"`
 	Erreur   string   `json:"erreur"`
 }
@@ -36,12 +37,18 @@ func (e etatReseau) ecrire() {
 	}
 }
 
-func reseauVoulu() bool {
-	var v struct {
-		Actif bool `json:"actif"`
-	}
+type choixReseau struct {
+	Actif   bool `json:"actif"`
+	Chiffre bool `json:"chiffre"`
+}
+
+func reseauVoulu() choixReseau {
+	v := choixReseau{Chiffre: true} // chiffré, sauf si l'administrateur l'a coupé
 	b, err := os.ReadFile(chemin("maj", "reseau.json"))
-	return err == nil && json.Unmarshal(b, &v) == nil && v.Actif
+	if err != nil || json.Unmarshal(b, &v) != nil {
+		return choixReseau{Chiffre: true}
+	}
+	return v
 }
 
 // Adresses IPv4 privées de l'ordinateur ; celle qui sert à sortir sur le réseau en premier.
@@ -128,7 +135,7 @@ func portReseau(ips []string) (int, error) {
 }
 
 // Écrit la configuration du serveur web. CENTRE_ZONE dit au logiciel d'où vient chaque visite.
-func ecrireCaddyfile(port int, ips []string) ([]string, error) {
+func ecrireCaddyfile(port int, ips []string, chiffre bool) ([]string, error) {
 	racineSite := filepath.ToSlash(filepath.Join(prog, "app", "public"))
 	s := fmt.Sprintf("{\n\tadmin off\n\tauto_https off\n\tpersist_config off\n\tstorage file_system %q\n\tfrankenphp\n}\n", filepath.ToSlash(chemin("journaux", "caddy")))
 	s += fmt.Sprintf("http://localhost:%d, http://127.0.0.1:%d {\n\tbind 127.0.0.1 ::1\n\troot * %q\n\tphp_server {\n\t\tenv CENTRE_ZONE local\n\t}\n}\n", port, port, racineSite)
@@ -138,14 +145,18 @@ func ecrireCaddyfile(port int, ips []string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		cert, cle, err := certificat(ips)
-		if err != nil {
-			return nil, err
+		schema, tls := "http", ""
+		if chiffre {
+			cert, cle, err := certificat(ips)
+			if err != nil {
+				return nil, err
+			}
+			schema, tls = "https", fmt.Sprintf("\ttls %q %q\n", filepath.ToSlash(cert), filepath.ToSlash(cle))
 		}
 		for _, ip := range ips {
-			urls = append(urls, fmt.Sprintf("https://%s:%d", ip, p))
+			urls = append(urls, fmt.Sprintf("%s://%s:%d", schema, ip, p))
 		}
-		s += fmt.Sprintf("%s {\n\tbind %s\n\ttls %q %q\n\troot * %q\n\tphp_server {\n\t\tenv CENTRE_ZONE reseau\n\t}\n}\n", strings.Join(urls, ", "), strings.Join(ips, " "), filepath.ToSlash(cert), filepath.ToSlash(cle), racineSite)
+		s += fmt.Sprintf("%s {\n\tbind %s\n%s\troot * %q\n\tphp_server {\n\t\tenv CENTRE_ZONE reseau\n\t}\n}\n", strings.Join(urls, ", "), strings.Join(ips, " "), tls, racineSite)
 	}
 	return urls, os.WriteFile(chemin("journaux", "Caddyfile"), []byte(s), 0o600)
 }
