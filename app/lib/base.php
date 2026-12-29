@@ -34,10 +34,20 @@ function migrer(?array $seulement = null): array {
         if (in_array($nom, $faites, true) || ($seulement !== null && !in_array($nom, $seulement, true))) continue;
         foreach (preg_split('/;\s*(\n|$)/', file_get_contents($f)) as $sql) if (trim($sql) !== '') db()->exec($sql);
         q('INSERT INTO migrations (nom) VALUES (?)', [$nom]);
+        if ($nom === '006_appareils_identifiants.sql') renommer_identifiants();
         $nouvelles[] = $nom;
     }
     return $nouvelles;
 }
+// Identifiant obligatoire : prenom.nom, sans accent. Un homonyme reçoit un numéro (jeanne.martin2).
+function identifiant_pour(string $prenom, string $nom, int $sauf = 0): string {
+    $net = function (string $x): string { $x = strtr(mb_strtolower(trim($x)), ['à'=>'a','â'=>'a','ä'=>'a','á'=>'a','ã'=>'a','å'=>'a','æ'=>'ae','ç'=>'c','é'=>'e','è'=>'e','ê'=>'e','ë'=>'e','í'=>'i','ì'=>'i','î'=>'i','ï'=>'i','ñ'=>'n','ó'=>'o','ò'=>'o','ô'=>'o','ö'=>'o','õ'=>'o','ø'=>'o','œ'=>'oe','ú'=>'u','ù'=>'u','û'=>'u','ü'=>'u','ý'=>'y','ÿ'=>'y','ß'=>'ss']); return trim(preg_replace('/[^a-z0-9]+/', '-', $x), '-'); };
+    $b = mb_substr(implode('.', array_filter([$net($prenom), $net($nom)], 'strlen')), 0, 54); if (strlen($b) < 3) $b = trim("compte.$b", '.');
+    for ($i = 1; ; $i++) { $l = $b . ($i > 1 ? $i : ''); if (!q('SELECT 1 FROM users WHERE (login=? OR ancien_login=?) AND id<>?', [$l, $l, $sauf])->fetch()) return $l; }
+}
+// L'ancien identifiant reste accepté à la connexion, pour ne bloquer personne.
+function donner_identifiant(array $u, string $prenom, string $nom): string { $l = identifiant_pour($prenom, $nom, (int)$u['id']); if ($l !== $u['login']) q('UPDATE users SET login=?, ancien_login=COALESCE(ancien_login,?) WHERE id=?', [$l, $u['login'], $u['id']]); return $l; }
+function renommer_identifiants(): void { foreach (db()->query('SELECT u.*, p.prenom, p.nom pn FROM users u JOIN people p ON p.id=u.person_id ORDER BY u.id')->fetchAll() as $u) donner_identifiant($u, $u['prenom'], $u['pn']); }
 function installe(): bool {
     if (!db()->query("SHOW TABLES LIKE 'users'")->fetch()) return false;
     return (bool)db()->query("SELECT 1 FROM users LIMIT 1")->fetch();
@@ -78,4 +88,3 @@ function ancien(string $k, string $defaut = ''): string { $v = $_SESSION['saisie
 class Refus extends RuntimeException {}
 function exiger(bool $ok, string $m): void { if (!$ok) throw new Refus($m); }
 function verifier_mdp(string $m): void { $min = max(10, (int)reglage('mdp_min', '10')); exiger(mb_strlen($m) >= $min, "Le mot de passe doit faire au moins $min caractères."); exiger(strlen($m) <= 72, 'Le mot de passe est trop long (72 caractères maximum).'); }
-function verifier_login(string $l): void { exiger((bool)preg_match('/^[a-z0-9._-]{3,60}$/', $l), "L'identifiant doit faire au moins 3 caractères : lettres minuscules sans accent, chiffres, point ou tiret."); }

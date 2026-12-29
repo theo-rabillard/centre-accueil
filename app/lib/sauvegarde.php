@@ -18,7 +18,7 @@ function sauver(string $fichier, string $mdp): void {
     $bloc = function (string $d, bool $fin) use (&$n, $k, $ecrire) { $iv = random_bytes(12); $c = openssl_encrypt($d, 'aes-256-gcm', $k, OPENSSL_RAW_DATA, $iv, $tag, pack('NC', $n++, $fin ? 1 : 0)); $ecrire(pack('CN', $fin ? 1 : 0, strlen($c)) . $iv . $tag . $c); };
     $ligne = function (array $x) use (&$tampon, $z, $bloc) { $tampon .= deflate_add($z, json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n", ZLIB_NO_FLUSH); while (strlen($tampon) >= 1 << 20) { $bloc(substr($tampon, 0, 1 << 20), false); $tampon = substr($tampon, 1 << 20); } };
     $tampon_sql = class_exists('Pdo\Mysql') ? \Pdo\Mysql::ATTR_USE_BUFFERED_QUERY : PDO::MYSQL_ATTR_USE_BUFFERED_QUERY;
-    $tables = array_values(array_diff(tables(), ['login_failures', 'migrations'])); $mig = db()->query('SELECT nom FROM migrations ORDER BY nom')->fetchAll(PDO::FETCH_COLUMN);
+    $tables = array_values(array_diff(tables(), ['login_failures', 'migrations', 'appareils'])); $mig = db()->query('SELECT nom FROM migrations ORDER BY nom')->fetchAll(PDO::FETCH_COLUMN);
     try {
         db()->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'); db()->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT');
         $ligne(['version' => version(), 'le' => date('c'), 'centre' => reglage('centre'), 'migrations' => $mig, 'cle' => base64_encode(cle())]);

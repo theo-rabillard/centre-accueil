@@ -4,10 +4,10 @@ function roles(): array { $l = []; foreach (db()->query('SELECT r.*, (SELECT COU
 // Sans le droit « Gérer les rôles », on ne peut donner ni accès admin ni accès médical.
 function roles_donnables(array $moi): array { return array_filter(roles(), fn($r) => peut($moi, 'roles') || !array_intersect($r['liste'], [...DROITS_ADMIN, 'medical'])); }
 function nom_personne(array $p): string { return trim($p['prenom'] . ' ' . $p['nom']); }
-function choix_personne(): string {
+function choix_personne(int $sel = 0): string {
     $g = ['equipe' => '', 'accueilli' => ''];
     foreach (db()->query('SELECT p.* FROM people p LEFT JOIN users u ON u.person_id=p.id WHERE u.id IS NULL AND p.sortie IS NULL AND p.statut=\'admis\' ORDER BY p.nom, p.prenom') as $p)
-        $g[$p['type'] === 'equipe' ? 'equipe' : 'accueilli'] .= '<option value="' . $p['id'] . '">' . e(nom_personne($p) . ' (n° ' . $p['id'] . ($p['fonction'] ? ', ' . $p['fonction'] : '') . ')') . '</option>';
+        $g[$p['type'] === 'equipe' ? 'equipe' : 'accueilli'] .= '<option value="' . $p['id'] . '"' . ($p['id'] == $sel ? ' selected' : '') . '>' . e(nom_personne($p) . ' (n° ' . $p['id'] . ($p['fonction'] ? ', ' . $p['fonction'] : '') . ')') . '</option>';
     return '<label class="champ"><span>Personne *</span><select name="person_id" required><option value="">Choisir…</option>' . ($g['equipe'] ? '<optgroup label="Équipe du camp">' . $g['equipe'] . '</optgroup>' : '') . ($g['accueilli'] ? '<optgroup label="Personnes accueillies">' . $g['accueilli'] . '</optgroup>' : '') . '</select><small>La personne doit d\'abord être enregistrée, présente, et acceptée par le médecin.</small></label>';
 }
 function personne_pour_compte(): array {
@@ -17,18 +17,19 @@ function personne_pour_compte(): array {
 function ecran_comptes(array $moi): string {
     $don = roles_donnables($moi); $noms = array_map(fn($r) => $r['nom'], $don); $d = '';
     $libre = (bool)db()->query('SELECT 1 FROM people p LEFT JOIN users u ON u.person_id=p.id WHERE u.id IS NULL AND p.sortie IS NULL AND p.statut=\'admis\' LIMIT 1')->fetch();
-    $h = entete('Comptes', $libre ? bouton_dialogue('ajout', 'Créer un compte') : '');
+    $pre = (int)lire('personne'); $h = entete('Comptes', $libre ? bouton_dialogue('ajout', 'Créer un compte') : '');
     if (!$libre) $h .= '<div class="message ligne"><span>Pour créer un compte, enregistre d\'abord la personne dans le camp.</span>' . (peut($moi, 'entrees') ? '<a class="bouton plein" href="?p=arrivee">Enregistrer une personne</a>' : '') . '</div>';
     $h .= '<table><thead><tr><th>Personne</th><th>Identifiant</th><th>Rôle</th><th>État</th><th></th></tr></thead><tbody>';
     foreach (db()->query('SELECT u.*, r.nom role_nom, p.sortie FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN people p ON p.id=u.person_id ORDER BY u.actif DESC, u.nom') as $u) {
         $n = $u['id']; $soi = $n == $moi['id']; $gerable = isset($don[$u['role_id']]);
         $h .= '<tr><td data-t="Personne"><b>' . e($u['nom']) . '</b></td><td data-t="Identifiant">' . e($u['login']) . '</td><td data-t="Rôle"><span class="puce">' . e($u['role_nom']) . '</span></td><td data-t="État">'
-            . ($u['actif'] ? ($u['person_id'] === null ? '<span class="puce rouge">À relier à une personne</span>' : ($u['sortie'] ? '<span class="puce rouge">Sorti du camp</span>' : 'Actif')) : 'Désactivé') . '</td><td class="actions">' . ($gerable ? bouton_dialogue("c$n", 'Modifier', 'ton') : '') . '</td></tr>';
+            . ($u['actif'] ? ($u['person_id'] === null ? '<span class="puce rouge">À relier à une personne</span>' : ($u['sortie'] ? '<span class="puce rouge">Sorti du camp</span>' : 'Actif')) : 'Désactivé') . '</td><td class="actions">' . ($gerable ? ($u['person_id'] === null ? bouton_dialogue("l$n", 'Relier à une personne') : '') . bouton_dialogue("c$n", 'Modifier', 'ton') : '') . '</td></tr>';
         if (!$gerable) continue;
-        $lien = $u['person_id'] !== null ? '<p class="aide">Relié à la personne n° ' . $u['person_id'] . '.</p>' : ($libre ? str_replace(' required>', '>', choix_personne()) : '<p class="aide">Ce compte n\'est relié à personne. Enregistre la personne dans le camp pour pouvoir la choisir ici.</p>');
+        $lien = '<p class="aide">' . ($u['person_id'] !== null ? 'Relié à la personne n° ' . $u['person_id'] . '. ' : 'Relié à personne. ') . 'L\'identifiant est toujours prenom.nom.</p>' . bouton_dialogue("l$n", $u['person_id'] === null ? 'Relier à une personne' : 'Changer de personne', 'texte');
+        $d .= dlg("l$n", 'Relier « ' . $u['login'] . ' » à une personne', 'compte_relier', cache('id', $n) . ($libre ? str_replace([' required>', 'Personne *'], ['>', 'Personne déjà enregistrée'], choix_personne()) . '<p class="ou">ou</p>' : '') . '<fieldset><legend>Créer sa fiche maintenant</legend><div class="deux">' . saisie('prenom', 'Prénom', '', 'maxlength="120"') . saisie('nom', 'Nom', '', 'maxlength="120"') . '</div></fieldset><p class="aide">Le compte prendra l\'identifiant prenom.nom. L\'ancien marchera encore pour se connecter.</p>', 'Relier');
         $d .= dlg("c$n", 'Compte ' . $u['login'], 'compte_modif', cache('id', $n) . $lien . ($soi ? '<p class="aide">C\'est ton compte : tu ne peux pas changer ton propre rôle.</p>' : choix('role_id', 'Rôle', $noms, (string)$u['role_id']) . saisie('mdp', 'Nouveau mot de passe', '', 'type="password" autocomplete="new-password"', 'Laisse vide pour ne pas le changer.') . '<label class="case"><input type="checkbox" name="actif" ' . ($u['actif'] ? 'checked' : '') . '> Compte actif</label>' . ($u['totp'] !== null ? '<label class="case"><input type="checkbox" name="sans_a2f"> Retirer sa double vérification (téléphone perdu)</label>' : '')), 'Enregistrer');
     }
-    return $h . '</tbody></table>' . $d . ($libre ? dlg('ajout', 'Créer un compte', 'compte_ajout', choix_personne() . saisie('login', 'Identifiant *', '', 'required maxlength="60" autocapitalize="none" autocomplete="off"', 'Exemple : marie.accueil') . choix('role_id', 'Rôle', $noms, '3') . saisie('mdp', 'Mot de passe *', '', 'type="password" required autocomplete="new-password"', reglage('mdp_min', '10') . ' caractères minimum.'), 'Créer') : '');
+    return $h . '</tbody></table>' . $d . ($libre ? str_replace('<dialog id="ajout"', '<dialog id="ajout"' . ($pre ? ' data-auto' : ''), dlg('ajout', 'Créer un compte', 'compte_ajout', choix_personne($pre) . '<p class="aide">L\'identifiant est créé tout seul : prenom.nom.</p>' . choix('role_id', 'Rôle', $noms, '3') . saisie('mdp', 'Mot de passe *', '', 'type="password" required autocomplete="new-password"', reglage('mdp_min', '10') . ' caractères minimum.') . '<p class="aide">Un administrateur ou un médecin devra activer la double vérification, puis tu valideras son appareil dans Appareils.</p>', 'Créer')) : '');
 }
 function ecran_roles(array $moi): string {
     $cases = function (array $l): string {
@@ -64,7 +65,7 @@ function ecran_securite(array $moi): string {
     $h .= '</section><section><h2>Zone admin</h2><p class="aide">Comptes, rôles, sécurité, journal d\'activité et mises à jour.</p>' . ouvrir_form('secu_admin');
     foreach (NIVEAUX_ADMIN as $k => $t) $h .= '<label class="case"><input type="radio" name="niveau" value="' . $k . '"' . ($k === admin_niveau() ? ' checked' : '') . '> ' . e($t) . '</label>';
     return $h . '<p class="aide">Si tu la fermes partout, tu pourras la rouvrir seulement depuis cet ordinateur, avec ' . (maj_windows() ? 'le raccourci « Rouvrir la zone admin » du menu Démarrer.' : '<code>rouvrir-admin.sh</code>.') . '</p><button class="plein">Enregistrer</button></form></section>'
-        . '<section><h2>Connexions</h2>' . ouvrir_form('secu_regles') . '<div class="deux">' . saisie('inactivite', 'Déconnexion après (minutes)', reglage('inactivite', '30'), 'type="number" min="5" max="240" required', 'Sans activité.') . saisie('essais', 'Mots de passe faux avant blocage', reglage('essais', '5'), 'type="number" min="3" max="20" required', 'Le blocage dure 5 minutes.') . saisie('mdp_min', 'Longueur des mots de passe', reglage('mdp_min', '10'), 'type="number" min="10" max="32" required', 'Pour les nouveaux mots de passe.') . '</div><label class="case"><input type="checkbox" name="a2f_oblige"' . (reglage('a2f_oblige') === '1' ? ' checked' : '') . '> Double vérification obligatoire pour les administrateurs et les médecins</label><button class="plein">Enregistrer</button></form></section>'
+        . '<section><h2>Connexions</h2>' . ouvrir_form('secu_regles') . '<div class="deux">' . saisie('inactivite', 'Déconnexion après (minutes)', reglage('inactivite', '30'), 'type="number" min="5" max="240" required', 'Sans activité.') . saisie('essais', 'Mots de passe faux avant blocage', reglage('essais', '5'), 'type="number" min="3" max="20" required', 'Le blocage dure 5 minutes.') . saisie('mdp_min', 'Longueur des mots de passe', reglage('mdp_min', '10'), 'type="number" min="10" max="32" required', 'Pour les nouveaux mots de passe.') . '</div><p class="aide">La double vérification est toujours obligatoire pour les administrateurs et les médecins.</p><button class="plein">Enregistrer</button></form></section>'
         . '<section><h2>Urgence</h2><p class="aide">Déconnecte tout le monde tout de suite, sauf toi.</p>' . ouvrir_form('secu_deconnecter') . '<button class="danger">Déconnecter tout le monde</button></form></section>';
 }
 function ecran_reglages(array $moi): string {
@@ -79,16 +80,19 @@ function ecran_activite(array $moi): string {
 function actions_admin(string $a, array $moi, int $id): string {
     switch ($a) {
         case 'compte_ajout':
-            $p = personne_pour_compte(); $l = mb_strtolower(post('login', 60)); verifier_login($l); $m = (string)($_POST['mdp'] ?? ''); verifier_mdp($m);
+            $p = personne_pour_compte(); $l = identifiant_pour($p['prenom'], $p['nom']); $m = (string)($_POST['mdp'] ?? ''); verifier_mdp($m);
             $r = roles_donnables($moi)[(int)($_POST['role_id'] ?? 0)] ?? null; exiger((bool)$r, 'Tu ne peux pas donner ce rôle.');
-            exiger(!q('SELECT 1 FROM users WHERE login=?', [$l])->fetch(), 'Cet identifiant est déjà pris.');
             q('INSERT INTO users (nom,login,pass_hash,role_id,person_id) VALUES (?,?,?,?,?)', [mb_substr(nom_personne($p), 0, 120), $l, password_hash($m, PASSWORD_DEFAULT), $r['id'], $p['id']]);
-            journal("A créé le compte « $l » ({$r['nom']}) pour la personne n° {$p['id']}"); message('Compte créé.'); return '?p=comptes';
+            journal("A créé le compte « $l » ({$r['nom']}) pour la personne n° {$p['id']}"); message("Compte créé. Identifiant : $l"); return '?p=comptes';
+        case 'compte_relier':
+            $u = q('SELECT * FROM users WHERE id=?', [$id])->fetch(); exiger((bool)$u, 'Compte introuvable.'); exiger(isset(roles_donnables($moi)[$u['role_id']]), 'Tu ne peux pas modifier ce compte.'); $pr = post('prenom', 120); $no = post('nom', 120); db()->beginTransaction();
+            if (!empty($_POST['person_id'])) $p = personne_pour_compte();
+            else { exiger($pr !== '' && $no !== '', 'Choisis une personne, ou tape son prénom et son nom.'); q("INSERT INTO people (nom,prenom,type,remarque,cree_par) VALUES (?,?,'equipe','',?)", [$no, $pr, $moi['id']]); $p = personne((int)db()->lastInsertId()); passage((int)$p['id'], 'arrivee', 'fiche créée avec le compte', $moi); }
+            q('UPDATE users SET person_id=?, nom=? WHERE id=?', [$p['id'], mb_substr(nom_personne($p), 0, 120), $id]); $l = donner_identifiant($u, $p['prenom'], $p['nom']); db()->commit(); journal("A relié le compte « {$u['login']} » à la personne n° {$p['id']}, identifiant « $l »"); message('Compte relié à ' . nom_personne($p) . ". Identifiant : $l"); return '?p=comptes';
         case 'compte_modif':
             $u = q('SELECT * FROM users WHERE id=?', [$id])->fetch(); exiger((bool)$u, 'Compte introuvable.'); $don = roles_donnables($moi); exiger(isset($don[$u['role_id']]), 'Tu ne peux pas modifier ce compte.');
             $quoi = [];
             db()->beginTransaction();
-            if ($u['person_id'] === null && !empty($_POST['person_id'])) { $p = personne_pour_compte(); q('UPDATE users SET person_id=?, nom=? WHERE id=?', [$p['id'], mb_substr(nom_personne($p), 0, 120), $id]); $quoi[] = "relié à la personne n° {$p['id']}"; }
             if ($id !== (int)$moi['id']) {
                 $r = $don[(int)($_POST['role_id'] ?? 0)] ?? null; exiger((bool)$r, 'Tu ne peux pas donner ce rôle.'); $actif = isset($_POST['actif']) ? 1 : 0; $m = (string)($_POST['mdp'] ?? '');
                 if ($m !== '') { verifier_mdp($m); q('UPDATE users SET pass_hash=? WHERE id=?', [password_hash($m, PASSWORD_DEFAULT), $id]); $quoi[] = 'nouveau mot de passe'; }
@@ -116,7 +120,7 @@ function actions_admin(string $a, array $moi, int $id): string {
             $n = (string)($_POST['niveau'] ?? ''); exiger(isset(NIVEAUX_ADMIN[$n]), 'Choix incorrect.'); regler('admin_acces', $n); journal('Zone admin : ' . NIVEAUX_ADMIN[$n]); message('Zone admin : ' . mb_strtolower(NIVEAUX_ADMIN[$n]) . '.'); return admin_ouvert() ? '?p=securite' : '?p=tableau';
         case 'secu_regles':
             foreach (['inactivite' => [5, 240], 'essais' => [3, 20], 'mdp_min' => [10, 32]] as $k => [$min, $max]) { $v = entier($k); exiger($v >= $min && $v <= $max, 'Un des nombres est hors limites.'); $s[$k] = $v; }
-            foreach ($s as $k => $v) regler($k, (string)$v); regler('a2f_oblige', isset($_POST['a2f_oblige']) ? '1' : '0'); journal('A modifié les règles de connexion'); message('Règles enregistrées.'); return '?p=securite';
+            foreach ($s as $k => $v) regler($k, (string)$v); journal('A modifié les règles de connexion'); message('Règles enregistrées.'); return '?p=securite';
         case 'secu_deconnecter':
             $e = bin2hex(random_bytes(8)); regler('epoque', $e); $_SESSION['epoque'] = $e; journal('A déconnecté tout le monde'); message('Tout le monde est déconnecté.'); return '?p=securite';
         case 'reglages':

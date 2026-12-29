@@ -55,8 +55,10 @@ var urg = document.querySelector('[data-urgence]'), dir = document.querySelector
 if (urg) setInterval(function () {
   if (document.hidden || document.querySelector('dialog[open]')) return;
   fetch('?p=direct', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (e) {
+    var att = document.querySelector('[data-appareil]'), val = document.querySelector('[data-attente]');
+    if ((att && e.appareil !== att.dataset.appareil) || (val && String(e.attente) !== val.dataset.attente)) { location.href = att ? '?p=tableau' : '?p=appareils'; return; }
     var a = document.activeElement, tape = a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.value && !a.dataset.camera;
     if (String(e.urgence) !== urg.dataset.urgence) { if (!ecrit && !tape) location.reload(); else if (e.urgence && !document.querySelector('.urgence')) { var d = document.createElement('div'); d.className = 'urgence'; d.setAttribute('role', 'alert'); d.textContent = "PLAN D'URGENCE DÉCLENCHÉ. Enregistre ton travail et recharge la page."; document.querySelector('main').prepend(d); } }
     else if (dir && String(e.vus) !== dir.dataset.direct && !tape) location.reload();
   }).catch(function () {});
-}, dir ? 4000 : 8000);
+}, dir || document.querySelector('[data-appareil],[data-attente]') ? 4000 : 8000);

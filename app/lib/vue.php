@@ -20,6 +20,7 @@ const ICONES = [
  'appel'=>'M9 16.200 4.800 12l-1.400 1.400L9 19 21 7l-1.400-1.400z',
  'sauvegarde'=>'M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm3-10H5V5h10z',
  'alerte'=>'M1 21h22L12 2zm12-3h-2v-2h2zm0-4h-2v-4h2z',
+ 'appareil'=>'M4 6h18V4H4a2 2 0 0 0-2 2v11H0v3h14v-3H4zm19 2h-6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1zm-1 9h-4v-7h4z',
  'plus'=>'M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
  'profil'=>'M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4 0-9 2-9 5v3h18v-3c0-3-5-5-9-5z',
 ];
@@ -39,7 +40,7 @@ function ouvrir_form(string $action, string $classe = ''): string {
 const ECRANS = [
     'tableau' => ['Tableau de bord', 'accueil', []], 'entrees' => ['Entrées et sorties', 'porte', ['entrees']], 'visites' => ['Visites médicales', 'medical', ['medical']], 'soins' => ['Soins', 'soins', ['medical']], 'personnes' => ['Personnes', 'personnes', ['personnes.voir']], 'stock' => ['Stock', 'stock', ['stock.voir']],
     'encyclopedie' => ['Encyclopédie', 'encyclo', ['encyclo.voir']], 'bord' => ['Journal de bord', 'bord', ['bord.voir']], 'missions' => ['Missions', 'mission', ['missions.voir']], 'postes' => ['Postes', 'poste', ['entrees']], 'planning' => ['Planning', 'planning', ['planning.voir']], 'feuilles' => ['Fiches d\'appel', 'appel', ['appel']], 'appel' => ['Appel général', 'personnes', ['entrees']], 'urgence' => ['Plan d\'urgence', 'alerte', ['entrees']],
-    'comptes' => ['Comptes', 'comptes', ['comptes']], 'roles' => ['Rôles', 'role', ['roles']], 'securite' => ['Sécurité', 'securite', ['systeme']], 'activite' => ["Journal d'activité", 'journal', ['audit']], 'sauvegardes' => ['Sauvegardes', 'sauvegarde', ['systeme']], 'reglages' => ['Réglages', 'reglages', ['systeme']],
+    'comptes' => ['Comptes', 'comptes', ['comptes']], 'appareils' => ['Appareils', 'appareil', ['systeme']], 'roles' => ['Rôles', 'role', ['roles']], 'securite' => ['Sécurité', 'securite', ['systeme']], 'activite' => ["Journal d'activité", 'journal', ['audit']], 'sauvegardes' => ['Sauvegardes', 'sauvegarde', ['systeme']], 'reglages' => ['Réglages', 'reglages', ['systeme']],
     'profil' => ['Mon compte', 'profil', []],
 ];
 // Écrans sans ligne dans le menu : écran du menu à allumer, droit demandé.
